@@ -1728,3 +1728,83 @@ select.form-control {
   background: #2b3242;
   border-color: #4ea8de;
 }
+
+
+/* Operations console — shared visual system for every web tab. */
+:root {
+  color-scheme: dark;
+  --bg-dark:#101411; --bg-card:#1a211c; --bg-header:#151b17;
+  --bg-input:#101612; --bg-hover:#263129; --primary:#a6c58b;
+  --primary-hover:#bad5a3; --accent:#a6c58b; --text-main:#edf1e9;
+  --text-muted:#a8b5a8; --border:#354238; --border-focus:#b4d69a;
+  --radius:9px; --radius-lg:14px; --input-height:42px;
+}
+body { background:#101411; font-size:14px; }
+header { height:auto; min-height:76px; background:#151b17; padding:16px 24px; }
+.header-title { color:var(--text-main); font-size:18px; letter-spacing:-.3px; }
+.header-logo,.login-logo { box-shadow:none; }
+.header-subtitle { color:var(--text-muted); }
+.header-badges { gap:8px; }
+.badge.metric { background:#202a22; border-color:var(--border); color:#c6d5bd; }
+.header-badges .btn { background:#202a22; border:1px solid var(--border); color:var(--text-main); box-shadow:none; }
+nav.tab-nav { background:#151b17; gap:5px; padding:12px; }
+.tab-btn { border:1px solid transparent; border-radius:9px; padding:12px 14px; text-align:left; }
+.tab-btn.active { color:#d5e8c4; background:#2b3b29; border-color:#526b48; }
+main.content-area { padding:24px; max-width:1600px; min-width:0; }
+.card,.status-banner-card,.mod-option-card,.map-card { background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:none; }
+.card { padding:20px; margin-bottom:18px; min-width:0; }
+.card:hover { box-shadow:none; }
+.card-title { color:var(--text-main); font-size:15px; letter-spacing:.1px; border-color:var(--border); gap:10px; flex-wrap:wrap; }
+.status-banner-card { padding:24px; background:linear-gradient(110deg,#1d2b20 0%,#1a211c 70%); }
+.status-title { font-size:19px; }
+.connection-pill,.copy-badge { background:#101612; color:#d0dfc7; border-color:var(--border); }
+.btn,.pill-chip,.subtab-btn,.map-cat-btn { border-radius:8px; min-height:36px; box-shadow:none; }
+.btn-start,.btn-primary { background:#a6c58b; color:#152011; border:1px solid #a6c58b; }
+.btn-start:hover:not(:disabled),.btn-primary:hover:not(:disabled) { background:#bad5a3; color:#152011; }
+.btn-stop,.btn-danger { background:#482b2c; color:#ffd2d2; border:1px solid #805051; }
+.btn-restart,.btn-secondary,.pill-chip { background:#263129; color:#edf1e9; border:1px solid var(--border); }
+.btn-info { background:#263b42; color:#d0e7f2; border:1px solid #48636c; }
+.btn:hover:not(:disabled),.pill-chip:hover { transform:none; box-shadow:none; }
+.form-control,.login-box input,.terminal-input-row input,.map-search-box input { background:var(--bg-input); border-color:var(--border); color:var(--text-main); border-radius:8px; }
+.form-control:focus,.login-box input:focus { border-color:var(--border-focus); box-shadow:0 0 0 3px #a6c58b25; }
+:where(button,input,select,textarea,[tabindex]):focus-visible { outline:2px solid #c5e5ad; outline-offset:3px; }
+.subtab-nav { gap:6px; border-color:var(--border); }
+.subtab-btn.active,.map-cat-btn.active { background:#2b3b29; color:#d5e8c4; border-color:#526b48; }
+.terminal-window,.terminal-output { background:#0d120e; border-color:var(--border); }
+.terminal-output { line-height:1.6; }
+.players-list-box,.mod-item,.steam-branch-row,.map-sidebar,.map-dropdown-menu { background:var(--bg-input); border-color:var(--border); }
+.player-item.selected,.steam-branch-row.selected { background:#2b3b29; border-color:#526b48; }
+#login-modal { padding:20px; background:linear-gradient(120deg,#101411ee,#101411bb),url('/static/background.jpg') center/cover; }
+.login-box { background:#1a211c; border:1px solid #52634e; border-radius:20px; padding:36px 28px; max-height:calc(100dvh - 40px); overflow:auto; }
+.login-box h2 { font-size:22px; }
+@media (min-width:1100px) {
+  body { display:grid; grid-template-columns:244px minmax(0,1fr); grid-template-rows:auto 1fr; align-items:start; }
+  body > header { grid-column:1/-1; grid-row:1; position:sticky; top:0; z-index:100; }
+  body > nav.tab-nav { grid-column:1; grid-row:2; position:sticky; top:90px; flex-direction:column; border-bottom:0; border-right:1px solid var(--border); min-height:calc(100vh - 100px); overflow:auto; }
+  body > nav.tab-nav .tab-btn { white-space:normal; width:100%; }
+  body > main.content-area { grid-column:2; grid-row:2; }
+}
+@media (max-width:1099px) {
+  header { position:static; }
+  nav.tab-nav { overflow-x:auto; }
+  .tab-btn { flex-shrink:0; }
+}
+@media (max-width:600px) {
+  header { padding:14px; gap:12px; }
+  .header-title { font-size:15px; }
+  .header-badges { width:100%; }
+  .header-badges .btn { min-height:40px; }
+  main.content-area { padding:12px; }
+  .card,.status-banner-card { padding:14px; }
+  .server-control-grid,.server-btns-wrap { flex-wrap:wrap; }
+  .server-control-grid > *, .console-pane,.players-pane { min-width:0 !important; }
+  .server-btns-wrap .btn { flex:1 1 130px; }
+  .connection-pill { max-width:100%; flex-wrap:wrap; overflow-wrap:anywhere; }
+  .btn,.tab-btn,.subtab-btn { min-height:44px; }
+  input:not([type=checkbox]),select,textarea { font-size:16px; }
+  #edit-mod-modal { padding:12px; overflow:auto; }
+  #edit-mod-modal > .card { max-height:90dvh; overflow:auto; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
+}
