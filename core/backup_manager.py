@@ -80,7 +80,7 @@ class BackupManager(QObject):
                 # 1. Config files
                 if server_config_dir.exists():
                     for cfg_file in server_config_dir.glob(f"{self.server_name}*"):
-                        if cfg_file.is_file():
+                        if cfg_file.is_file() and (cfg_file.name == f"{self.server_name}.ini" or cfg_file.name.startswith(f"{self.server_name}_")):
                             zf.write(cfg_file, arcname=f"Server/{cfg_file.name}")
 
                 # 2. Database file
@@ -143,29 +143,42 @@ class BackupManager(QObject):
 
         try:
             with zipfile.ZipFile(zip_p, 'r') as zf:
-                for member in zf.namelist():
-                    # Destination determination based on prefix
-                    base_dest = self.zomboid_dir
-                    
-                    if member.startswith("Server/"):
-                        dest = base_dest / member
-                    elif member.startswith("db/"):
-                        dest = base_dest / member
-                    elif member.startswith("Saves/"):
-                        base_dest = self.zomboid_dir / "Saves" / "Multiplayer"
-                        # Sanitize member name to prevent traversal
-                        sanitized_member = member.replace(f"Saves/{self.server_name}/", "")
-                        dest = base_dest / sanitized_member
+                # Validate the entire archive before writing any files.
+                destinations = []
+                seen = set()
+                for info in zf.infolist():
+                    member = info.filename
+                    parts = member.split("/")
+                    if info.is_dir():
+                        continue
+                    if any(p in ("", ".", "..") or "\\" in p or ":" in p for p in parts):
+                        raise ValueError(f"Unsafe archive path: {member}")
+                    if parts[0] == "Saves" and len(parts) >= 3 and parts[1] == self.server_name:
+                        dest = self.zomboid_dir / "Saves" / "Multiplayer" / self.server_name / Path(*parts[2:])
+                    elif parts[0] == "Server" and len(parts) == 2 and (
+                        parts[1] == f"{self.server_name}.ini" or parts[1].startswith(f"{self.server_name}_")
+                    ):
+                        dest = self.zomboid_dir / Path(*parts)
+                    elif parts == ["db", f"{self.server_name}.db"]:
+                        dest = self.zomboid_dir / Path(*parts)
                     else:
-                        continue
-                    
-                    # Security check: ensure destination is within target base directory
-                    if not dest.resolve().is_relative_to(base_dest.resolve()):
-                        logger.warning(f"Blocked malicious path in backup: {member}")
-                        continue
-
+                        raise ValueError(f"Unexpected archive member: {member}")
+                    resolved = dest.resolve()
+                    try:
+                        resolved.relative_to(self.zomboid_dir.resolve())
+                    except ValueError:
+                        raise ValueError(f"Unsafe restore destination: {member}")
+                    if resolved in seen:
+                        raise ValueError(f"Duplicate restore destination: {member}")
+                    seen.add(resolved)
+                    destinations.append((info, dest))
+                if not destinations:
+                    raise ValueError("Backup contains no restorable files")
+                if zf.testzip() is not None:
+                    raise ValueError("Backup archive failed integrity check")
+                for info, dest in destinations:
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(member) as src, open(dest, "wb") as dst:
+                    with zf.open(info) as src, open(dest, "wb") as dst:
                         shutil.copyfileobj(src, dst)
 
             self.backup_restored.emit(zip_p.name)
