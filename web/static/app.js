@@ -821,6 +821,7 @@ async function handleLogin() {
 }
 
 function logout() {
+  stopDashboardPolling();
   fetch('/api/logout', { method: 'POST', headers: getHeaders() }).catch(() => {});
   localStorage.removeItem('pz_token');
   currentToken = '';
@@ -870,23 +871,30 @@ function restorePrefsFromStorage() {
   }
 }
 
+// Keep a single polling lifecycle, including after logout and re-login.
+let dashboardTimers = [];
+const CONSOLE_LINE_LIMIT = 2000;
+function stopDashboardPolling() {
+  dashboardTimers.forEach(clearInterval);
+  dashboardTimers = [];
+}
 function initDashboard() {
+  stopDashboardPolling();
   restorePrefsFromStorage();
   connectWebSocket();
   loadConsoleHistory();
   fetchStatus();
-  setInterval(fetchStatus, 3000);
-  setInterval(() => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) {
-      loadConsoleHistory();
-    }
-  }, 3000);
-  setInterval(() => {
+  const visible = () => currentToken && !document.hidden;
+  dashboardTimers.push(setInterval(() => {
+    if (visible()) fetchStatus();
+  }, 3000));
+  dashboardTimers.push(setInterval(() => {
+    if (visible() && (!ws || ws.readyState !== WebSocket.OPEN)) loadConsoleHistory();
+  }, 3000));
+  dashboardTimers.push(setInterval(() => {
     const srvPanel = document.getElementById('tab-server');
-    if (srvPanel && srvPanel.classList.contains('active')) {
-      refreshPlayers(true);
-    }
-  }, 5000);
+    if (visible() && srvPanel?.classList.contains('active')) refreshPlayers(true);
+  }, 5000));
   loadWatchdog();
 }
 const pollStatus = fetchStatus;
@@ -901,7 +909,7 @@ async function loadConsoleHistory() {
     if (!out) return;
     if (data.lines && data.lines.length > 0) {
       out.innerHTML = '';
-      data.lines.forEach(l => {
+      data.lines.slice(-CONSOLE_LINE_LIMIT).forEach(l => {
         const div = document.createElement('div');
         div.className = 'terminal-line';
         div.textContent = l;
@@ -968,6 +976,7 @@ function appendConsoleLine(line) {
   div.className = 'terminal-line';
   div.textContent = line;
   out.appendChild(div);
+  while (out.childElementCount > CONSOLE_LINE_LIMIT) out.firstElementChild.remove();
 
   const chk = document.getElementById('autoscroll-chk');
   if (chk && chk.checked) {
