@@ -27,7 +27,10 @@ class BackupRestoreTests(unittest.TestCase):
         path = self.root / "input.zip"
         with zipfile.ZipFile(path, "w") as archive:
             for name, value in entries:
-                archive.writestr(name, value)
+                info = zipfile.ZipInfo(name.replace('\\', '/'))
+                # Preserve raw hostile names on Windows, where ZipInfo normalizes separators.
+                info.filename = name
+                archive.writestr(info, value)
         return str(path)
 
     def test_round_trip(self):
@@ -46,6 +49,7 @@ class BackupRestoreTests(unittest.TestCase):
                        "Saves/testworld/../escape", "Saves/testworld/a\\b",
                        "/absolute", "db/other.db"):
             with self.subTest(member=member):
+                self.config.write_text("original")
                 path = self.archive([("Server/testworld.ini", "changed"), (member, "bad")])
                 self.assertFalse(self.manager.restore_backup(path))
                 self.assertEqual(self.config.read_text(), "original")
