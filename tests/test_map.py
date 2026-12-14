@@ -41,7 +41,7 @@ def test_map_api_endpoints(tmp_path):
         'server_config_dir': tmp_path / 'Zomboid' / 'Server',
         'steamcmd_dir': tmp_path / 'PZServer' / 'steamcmd'
     }
-    auth = AuthManager()
+    auth = AuthManager(tmp_path / "web_auth.json")
     token = auth.create_session()
     app = create_app(paths, auth_manager=auth)
     client = TestClient(app)

@@ -54,7 +54,7 @@ def test_web_index_html_has_all_ids():
 def test_web_settings_and_sandbox_api(temp_env):
     paths = temp_env["paths"]
     cfg_mgr = ConfigManager(paths)
-    am = AuthManager()
+    am = AuthManager(temp_env["temp_dir"] / "web_auth.json")
     token = am.create_session()
     headers = {"Authorization": f"Bearer {token}"}
 

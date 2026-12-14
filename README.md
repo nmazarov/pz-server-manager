@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nmazarov/pz-server-manager/releases"><img src="https://img.shields.io/badge/Release-v1.3.6-success.svg?style=flat-square" alt="Version v1.3.6"/></a>
+  <a href="https://github.com/nmazarov/pz-server-manager/releases"><img src="https://img.shields.io/badge/Preview-v2.0.0-success.svg?style=flat-square" alt="Version v2.0.0"/></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.8+-3776AB.svg?logo=python&logoColor=white&style=flat-square" alt="Python 3.8+"/></a>
   <a href="https://pypi.org/project/PyQt5/"><img src="https://img.shields.io/badge/GUI-PyQt5-41CD52.svg?logo=qt&logoColor=white&style=flat-square" alt="PyQt5"/></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/Web-FastAPI-009688.svg?logo=fastapi&logoColor=white&style=flat-square" alt="FastAPI"/></a>
@@ -29,19 +29,21 @@ Featuring both a tactical **Desktop GUI** (Windows & Linux) and an ultra-fast **
 
 ## 📸 Screenshots & Interface Overview
 
+[Web 2.0](assets/screenshots/v2/web.png) · [SteamCMD](assets/screenshots/v2/install.png)
+
 | 🎮 Server Dashboard & Live Terminal | 🗺️ Interactive World Map & Player Radar |
 |:---:|:---:|
-| <a href="assets/screenshots/01_dashboard.png"><img src="assets/screenshots/01_dashboard.png" width="460" alt="Server Dashboard & Live Terminal"/></a> | <a href="assets/screenshots/05_interactive_map.png"><img src="assets/screenshots/05_interactive_map.png" width="460" alt="Interactive World Map & Player Radar"/></a> |
+| <a href="assets/screenshots/v2/dashboard.png"><img src="assets/screenshots/v2/dashboard.png" width="460" alt="Server Dashboard & Live Terminal"/></a> | <a href="assets/screenshots/v2/map.png"><img src="assets/screenshots/v2/map.png" width="460" alt="Interactive World Map & Player Radar"/></a> |
 | *Server lifecycle management, real-time terminal console, quick admin actions & live player list* | *High-performance Knox Country map, 506 indexed POIs, building inspector & survivor radar* |
 
 | 🎲 Sandbox Configurator (SandboxVars) | 🧩 Steam Workshop Mod Master |
 |:---:|:---:|
-| <a href="assets/screenshots/03_sandbox_vars.png"><img src="assets/screenshots/03_sandbox_vars.png" width="460" alt="Sandbox Configurator"/></a> | <a href="assets/screenshots/04_mods_manager.png"><img src="assets/screenshots/04_mods_manager.png" width="460" alt="Steam Workshop Mod Master"/></a> |
+| <a href="assets/screenshots/v2/sandbox.png"><img src="assets/screenshots/v2/sandbox.png" width="460" alt="Sandbox Configurator"/></a> | <a href="assets/screenshots/v2/mods.png"><img src="assets/screenshots/v2/mods.png" width="460" alt="Steam Workshop Mod Master"/></a> |
 | *100% SandboxVars coverage: vehicle physics, speed limits, gas consumption & custom preset manager* | *Build 41 / Build 42 compatibility analyzer, Steam Collection bulk import & map load order* |
 
 | ⚙️ Full Server Configuration (INI) |
 |:---:|
-| <a href="assets/screenshots/02_server_settings.png"><img src="assets/screenshots/02_server_settings.png" width="460" alt="Full Server Configuration INI"/></a> |
+| <a href="assets/screenshots/v2/settings.png"><img src="assets/screenshots/v2/settings.png" width="460" alt="Full Server Configuration INI"/></a> |
 | *Network ports (UDP, Steam, RCON), safehouse permissions, security rules & gameplay settings* |
 
 ---
@@ -150,21 +152,15 @@ run-web.bat
 ### 🖥️ Headless Linux VPS / Dedicated Server (Web Panel)
 Designed specifically for remote VPS hosting without graphical desktop environments.
 
-#### 1-Command Automated Installer (`setup_vps.sh`):
-```bash
-git clone https://github.com/nmazarov/pz-server-manager.git
-cd pz-server-manager
-chmod +x setup_vps.sh
-sudo ./setup_vps.sh
-```
+#### PZ Manager 2.0 · VPS menu
 
-**What the installer does automatically:**
-1. Installs Java 17 JRE, SteamCMD 32-bit dependencies (`lib32gcc-s1`), and Python 3.
-2. Creates virtual environment and installs FastAPI & Uvicorn dependencies.
-3. Sets up your administrator password for the Web Panel.
-4. Automatically opens firewall ports via `ufw`.
-5. Installs and starts a **systemd** service (`pz-web-manager.service`) running 24/7 with auto-restart on system reboot.
-6. Displays your web login URL: `http://<YOUR-VPS-IP>:8080`.
+On x86_64 Linux with systemd, run `bash PZ-Manager-2.0-VPS.sh` from your home directory or `bash setup_vps.sh` in an extracted source tree. Use a regular account with sudo. On a fresh root setup the script creates a separate pzmanager account. Existing service units are left intact.
+
+Choose **1** to install the panel. Press Enter to generate a password and store it. The default local listener works with an SSH tunnel such as `ssh -N -L 8080:127.0.0.1:8080 user@VPS_IP`. Visit http://127.0.0.1:8080 while connected. Exposing raw HTTP sends credentials unencrypted. Use a TLS reverse proxy for public access.
+
+Choose **10** to install the game via SteamCMD and **11** to start it. Use **12** to stop the game before restarting the panel or changing passwords. **13** restarts the game. Only the panel starts automatically with systemd. Options **5–7** cover service status, logs and password changes. Option **9** offers UFW rules for the game. Provider firewall rules are independent. Arch requires multilib.
+
+Reopen the menu with `./run-web.sh` in a Linux terminal or use `./run-web.sh --foreground --host 127.0.0.1 --port 8080` for a direct launch.
 
 #### Managing the Linux VPS Service:
 ```bash

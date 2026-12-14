@@ -118,6 +118,7 @@ function deleteCustomPreset() {
 }
 
 function setSpeedLimitPreset(val) {
+  markDirty('sandbox', true);
   const el = document.getElementById('sb-SpeedLimit');
   if (el) el.value = val;
   const iniEl = document.getElementById('ini-SpeedLimit');
@@ -131,11 +132,13 @@ function setSpeedLimitPreset(val) {
 function gatherSandboxState() {
   const getInt = (id, fallback) => {
     const el = document.getElementById(id);
-    return el ? (parseInt(el.value) || fallback) : fallback;
+    const value = el ? parseInt(el.value) : NaN;
+    return Number.isFinite(value) ? value : fallback;
   };
   const getFloat = (id, fallback) => {
     const el = document.getElementById(id);
-    return el ? (parseFloat(el.value) || fallback) : fallback;
+    const value = el ? parseFloat(el.value) : NaN;
+    return Number.isFinite(value) ? value : fallback;
   };
   const getBool = (id, fallback) => {
     const el = document.getElementById(id);
@@ -694,6 +697,7 @@ function toggleLanguage() {
 }
 
 function applyTranslations() {
+  translateShell();
   const btnLang = document.getElementById('btn-lang');
   if (btnLang) {
     btnLang.textContent = (currentLang === 'ru') ? '🌐 RU' : '🌐 EN';
@@ -807,6 +811,7 @@ async function handleLogin() {
     const data = await res.json();
     if (res.ok && data.success) {
       currentToken = data.token;
+      authToken = currentToken;
       localStorage.setItem('pz_token', currentToken);
       hideLogin();
       initDashboard();
@@ -840,14 +845,15 @@ function switchTab(name) {
   const activePanel = document.getElementById('tab-' + name);
 
   if (activeBtn) activeBtn.classList.add('active');
+  translateShell();
   if (activePanel) activePanel.classList.add('active');
 
   if (name === 'server') {
-    refreshPlayers();
+    fetchPlayers();
     loadWatchdog();
   }
-  if (name === 'settings') loadSettings();
-  if (name === 'sandbox') loadSandbox();
+  if (name === 'settings' && !dirty.has(name)) loadSettings();
+  if (name === 'sandbox' && !dirty.has(name)) loadSandbox();
   if (name === 'mods') loadMods();
   if (name === 'install') loadInstallInfo();
   if (name === 'backups') loadBackups();
@@ -871,7 +877,10 @@ function restorePrefsFromStorage() {
 }
 
 function initDashboard() {
+  applyTranslations();
+  populatePresetDropdown();
   restorePrefsFromStorage();
+  fetchPlayers();
   connectWebSocket();
   loadConsoleHistory();
   fetchStatus();
@@ -884,7 +893,7 @@ function initDashboard() {
   setInterval(() => {
     const srvPanel = document.getElementById('tab-server');
     if (srvPanel && srvPanel.classList.contains('active')) {
-      refreshPlayers(true);
+      fetchPlayers();
     }
   }, 5000);
   loadWatchdog();
@@ -912,7 +921,7 @@ async function loadConsoleHistory() {
         out.scrollTop = out.scrollHeight;
       }
     } else if (!isServerRunning && out.children.length === 0) {
-      out.innerHTML = '<div class="terminal-line" style="color: var(--text-muted); font-style: italic;">[Сервер остановлен. Нажмите «Запустить сервер» для старта]</div>';
+      out.innerHTML = '<div class="terminal-line" style="color: var(--text-muted); font-style: italic;">[Здесь появятся сообщения игрового сервера]</div>';
     }
   } catch (e) {}
 }
@@ -1026,6 +1035,7 @@ async function savePrefsOnChange() {
   const name = document.getElementById('srv-name')?.value.trim() || 'servertest';
   const ram = parseInt(document.getElementById('srv-ram')?.value) || 6;
   const autoBkp = document.getElementById('chk-auto-backup')?.checked ?? true;
+  byId('chk-auto-backup').dataset.modified = '1';
   const watchdog = document.getElementById('chk-watchdog')?.checked ?? true;
 
   localStorage.setItem('pz_srv_name', name);
@@ -1067,7 +1077,7 @@ async function fetchStatus() {
         localStorage.setItem('pz_srv_ram', data.ram_gb);
       }
     }
-    if (data.server_name) {
+    if (data.server_name && document.activeElement !== byId("srv-name")) {
       const srvName = document.getElementById('srv-name');
       if (srvName && !srvName.dataset.userChanged) {
         srvName.value = data.server_name;
@@ -1075,9 +1085,16 @@ async function fetchStatus() {
       }
     }
 
+    byId('world-name').textContent = byId('srv-name').value || 'servertest';
+    if (!byId('chk-auto-backup').dataset.modified) byId('chk-auto-backup').checked = data.auto_backup !== false;
     updateStatusCard(data.running);
     if (data.metrics) updateMetricsUI(data.metrics);
-    if (data.stage && !data.running) updateLaunchStage(data.stage);
+    const setup = byId('first-setup');
+    setup.hidden = data.installed || data.running;
+    setup.textContent = currentLang === 'ru' ? 'Установить сервер →' : 'Install server →';
+    byId('btn-start').hidden = !setup.hidden;
+    if (data.stage && !data.running && data.stage !== 'Сервер остановлен') updateLaunchStage(data.stage);
+    if (!setup.hidden) byId('status-sub').textContent = currentLang === 'ru' ? 'Файлы игры не найдены' : 'Game files not found';
     if (data.target_version) {
       document.getElementById('badge-version').textContent = `🎯 Build ${data.target_version}`;
     }
@@ -1092,6 +1109,7 @@ async function fetchStatus() {
 }
 
 function updateStatusCard(running) {
+  byId('srv-name').disabled = running;
   const pulseLed = document.getElementById('pulse-led');
   const title = document.getElementById('status-title');
   const sub = document.getElementById('status-sub');
@@ -1107,9 +1125,9 @@ function updateStatusCard(running) {
     if (pulseLed) pulseLed.className = 'pulse-led online';
     if (title) {
       title.className = 'status-title ready';
-      title.textContent = '🟢 СЕРВЕР ОНЛАЙН';
+      title.textContent = currentLang === 'ru' ? 'Работает' : 'Online';
     }
-    if (sub) sub.textContent = 'Сервер запущен и готов к подключению игроков';
+    if (sub) sub.textContent = currentLang === 'ru' ? 'Процесс сервера запущен' : 'Server process running';
     if (connText) connText.textContent = `IP: ${ip}:${port}`;
     if (btnStart) btnStart.disabled = true;
     if (btnStop) btnStop.disabled = false;
@@ -1120,7 +1138,7 @@ function updateStatusCard(running) {
     }
     if (title && title.className !== 'status-title launching') {
       title.className = 'status-title stopped';
-      title.textContent = '🔴 СЕРВЕР ОСТАНОВЛЕН';
+      title.textContent = currentLang === 'ru' ? 'Остановлен' : 'Offline';
     }
     if (sub && pulseLed && pulseLed.className !== 'pulse-led launching') {
       sub.textContent = 'Нажмите «Запустить сервер» для старта';
@@ -1138,15 +1156,21 @@ function updateServerButtons(running) {
 
 function updateMetrics(m) { updateMetricsUI(m); }
 function updateMetricsUI(m) {
+  const mins = Math.floor(m.uptime / 60);
+  byId('metric-time').textContent = m.uptime == null ? '—' :
+    Math.floor(mins / 60) + ':' + String(mins % 60).padStart(2,'0') + ':' + String(m.uptime % 60).padStart(2,'0');
+  byId('metric-cpu').textContent = m.cpu == null ? '—' : m.cpu + '%';
+  plot(1, m.cpu, '#79baff');
+  plot(2, m.server_ram_mb, '#bf9aff');
   if (m.vps_ram_used_gb !== undefined) {
     document.getElementById('badge-vps-ram').textContent =
-      `🖥️ VPS RAM: ${m.vps_ram_used_gb}/${m.vps_ram_total_gb} GB (${m.vps_ram_percent}%)`;
+      `VPS RAM: ${m.vps_ram_used_gb}/${m.vps_ram_total_gb} GB (${m.vps_ram_percent}%)`;
   }
   if (m.server_ram_mb !== undefined) {
     const srvStr = m.server_ram_mb > 1024
       ? (m.server_ram_mb / 1024).toFixed(2) + ' GB'
       : m.server_ram_mb + ' MB';
-    document.getElementById('badge-srv-ram').textContent = `🎮 Server RAM: ${srvStr}`;
+    document.getElementById('badge-srv-ram').textContent = `${srvStr}`;
   }
 }
 
@@ -1239,75 +1263,54 @@ function promptBroadcast() {
 // ── Live Players Management ───────────────────────────────────────
 async function fetchPlayers() {
   try {
-    const res = await fetch('/api/players', { headers: getHeaders() });
-    if (!res.ok) return;
-    const data = await res.json();
-    const countLbl = document.getElementById('players-count-lbl');
-    if (countLbl) countLbl.textContent = `👥 Игроки онлайн (${data.count || 0})`;
-
-    const box = document.getElementById('players-list-box');
-    if (!box) return;
-
-    if (!data.players || data.players.length === 0) {
-      box.innerHTML = '<div class="empty-players-msg">Нет игроков на сервере</div>';
-      selectedPlayerName = null;
-      return;
-    }
-
-    box.innerHTML = '';
-    data.players.forEach(p => {
-      const item = document.createElement('div');
-      item.className = 'player-item' + (p.name === selectedPlayerName ? ' selected' : '');
-      const name = document.createElement('span');
-      name.textContent = `👤 ${p.name}`;
-      const ping = document.createElement('span');
-      ping.style.color = '#79c0ff';
-      ping.style.fontSize = '11px';
-      ping.textContent = p.ping ? `${p.ping}ms` : '';
-      item.appendChild(name);
-      item.appendChild(ping);
-      item.onclick = () => {
-        document.querySelectorAll('.player-item').forEach(el => el.classList.remove('selected'));
-        item.classList.add('selected');
-        selectedPlayerName = p.name;
-      };
-      box.appendChild(item);
+    const data = await api('/api/players');
+    const players = data.players.map(p => typeof p === 'string' ? {name:p} : p);
+    const box = byId('players-list-box');
+    const focus = document.activeElement.dataset.player;
+    if (!players.some(p => p.name === selectedPlayerName)) selectedPlayerName = null;
+    byId('metric-players').textContent = players.length;
+    plot(0,players.length,'#55e5ae');
+    byId('players-count-lbl').textContent = (currentLang === 'ru' ? 'Игроки · ' : 'Players · ') + players.length;
+    box.replaceChildren();
+    if (!players.length) box.textContent = currentLang === 'ru' ? 'Нет игроков онлайн' : 'No players online';
+    players.forEach(p => {
+      const item = document.createElement('button');
+      item.dataset.player = p.name;
+      item.className = 'player-item';
+      item.textContent = p.name + (p.ping ? ' · ' + p.ping + ' ms' : '');
+      item.onclick = () => selectPlayer(p.name);
+      box.append(item);
+      if (focus === p.name) item.focus({preventScroll:true});
     });
-  } catch (e) {
-    console.error('Fetch players error:', e);
+    selectPlayer(selectedPlayerName);
+  } catch (error) {
+    selectPlayer(null);
+    byId('metric-players').textContent = '—';
+    byId('players-list-box').textContent = error.message;
   }
 }
 
-async function kickSelectedPlayer() {
-  if (!selectedPlayerName) {
-    alert('Сначала выберите игрока из списка!');
-    return;
-  }
-  if (!confirm(`Выгнать игрока ${selectedPlayerName} с сервера?`)) return;
-  await fetch('/api/server/command', {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({ command: `kickuser "${selectedPlayerName}"` })
+function selectPlayer(name) {
+  selectedPlayerName = name;
+  document.querySelectorAll('.player-item').forEach(item => {
+    item.classList.toggle('selected', item.dataset.player === name);
+    item.setAttribute('aria-pressed', String(item.dataset.player === name));
   });
-  showToast(`Игрок ${selectedPlayerName} выгнан.`);
-  setTimeout(fetchPlayers, 1000);
+  document.querySelectorAll('.players-btn-row button').forEach(b => b.disabled = !name);
 }
 
-async function banSelectedPlayer() {
-  if (!selectedPlayerName) {
-    alert('Сначала выберите игрока из списка!');
-    return;
-  }
-  if (!confirm(`Заблокировать (забанить) игрока ${selectedPlayerName} на сервере?`)) return;
-  await fetch('/api/server/command', {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({ command: `banuser "${selectedPlayerName}"` })
-  });
-  showToast(`Игрок ${selectedPlayerName} заблокирован.`);
-  setTimeout(fetchPlayers, 1000);
+async function moderatePlayer(command) {
+  const player = selectedPlayerName;
+  const action = command === 'kickuser' ? 'kick' : 'ban';
+  if (!player || !confirm((action === 'kick' ? 'Выгнать ' : 'Заблокировать ') + player + '?')) return;
+  try {
+    await api('/api/players/action', 'POST', {action,player});
+    showToast('Команда отправлена · ' + player);
+    setTimeout(fetchPlayers,1000);
+  } catch (error) { showToast(error.message); }
 }
 
+let currentModsList = [];
 async function loadMods() {
   try {
     const res = await fetch('/api/mods', { headers: getHeaders() });
@@ -1331,6 +1334,8 @@ function setModFilter(filter) {
 function filterModsSearch(query) {
   currentModSearch = (query || '').toLowerCase().trim();
   renderMods(currentModsList);
+  const input = document.querySelector('#mods-container input[oninput]');
+  if (input) input.focus({preventScroll:true});
 }
 
 function renderMods(mods) {
@@ -1718,6 +1723,7 @@ async function saveSettings() {
   });
   const resData = await res.json();
   if (resData.success) {
+    markDirty('settings', false);
     showToast('💾 Настройки сервера успешно сохранены!');
   } else {
     alert('Ошибка сохранения: ' + resData.message);
@@ -1740,6 +1746,7 @@ function switchSandboxSubtab(name) {
   if (panel) panel.classList.add('active');
 
   if (name === 'mods') {
+    if (dirty.has('sandbox') && document.querySelector('[data-mod-table], .modopt-input')) return;
     if (!cachedSandboxData || Object.keys(cachedSandboxData).length === 0) {
       loadSandbox();
     } else {
@@ -1749,6 +1756,7 @@ function switchSandboxSubtab(name) {
 }
 
 function setXpPreset(val) {
+  markDirty('sandbox', true);
   const el = document.getElementById('sb-XpMultiplier');
   if (el) el.value = val;
   showToast(`⚡ Множитель опыта установлен: ${val}x`);
@@ -2000,11 +2008,13 @@ function filterModSandboxOptions(query) {
 async function saveSandbox() {
   const getInt = (id, fallback) => {
     const el = document.getElementById(id);
-    return el ? (parseInt(el.value) || fallback) : fallback;
+    const value = el ? parseInt(el.value) : NaN;
+    return Number.isFinite(value) ? value : fallback;
   };
   const getFloat = (id, fallback) => {
     const el = document.getElementById(id);
-    return el ? (parseFloat(el.value) || fallback) : fallback;
+    const value = el ? parseFloat(el.value) : NaN;
+    return Number.isFinite(value) ? value : fallback;
   };
   const getBool = (id, fallback) => {
     const el = document.getElementById(id);
@@ -2149,8 +2159,10 @@ async function saveSandbox() {
       sb[tbl][k] = inp.value;
     }
   });
+  const res = await fetch('/api/sandbox', {method:'POST', headers:getHeaders(), body:JSON.stringify(sb)});
   const resData = await res.json();
   if (resData.success) {
+    markDirty('sandbox', false);
     cachedSandboxData = sb;
     showToast('💾 Параметры Sandbox успешно сохранены!');
   } else {
@@ -2159,6 +2171,10 @@ async function saveSandbox() {
 }
 
 function applySandboxPreset(preset) {
+  updatePresetDeleteBtn();
+  if (!preset) return;
+  if (preset.startsWith('custom:')) restoreSandboxState(customSandboxPresets[preset.slice(7)]);
+  markDirty('sandbox', true);
   const setVal = (id, v) => {
     const el = document.getElementById(id);
     if (el) el.value = v;
@@ -2212,64 +2228,29 @@ function applySandboxPreset(preset) {
 
 // ── Search & Filter in Sandbox ────────────────────────────────────
 function filterSandbox(query) {
-  const q = (query || '').trim().toLowerCase();
-  const subtabs = ['zombies', 'loot', 'world', 'vehicles', 'character', 'mods'];
-  let firstMatchSubtab = null;
-  let totalMatches = 0;
-
-  subtabs.forEach(sub => {
-    const panel = document.getElementById('sb-subtab-' + sub);
-    const badge = document.getElementById('match-' + sub);
-    if (!panel) return;
-
-    let subMatches = 0;
-    const groups = panel.querySelectorAll('.sb-group');
-
-    groups.forEach(group => {
-      const gTitle = (group.getAttribute('data-title') || '').toLowerCase();
-      const fields = group.querySelectorAll('.sb-field');
-      let groupHasMatch = false;
-
-      fields.forEach(field => {
-        const text = field.textContent.toLowerCase();
-        const isMatch = !q || text.includes(q) || gTitle.includes(q);
-        field.style.display = isMatch ? '' : 'none';
-        if (isMatch) {
-          subMatches++;
-          groupHasMatch = true;
-        }
-      });
-
-      group.style.display = (!q || groupHasMatch) ? '' : 'none';
-    });
-
-    if (badge) {
-      if (q) {
-        badge.textContent = subMatches;
-        badge.style.display = 'inline-block';
-      } else {
-        badge.textContent = '';
-        badge.style.display = 'none';
+  const q = query.trim().toLowerCase();
+  let count = 0;
+  let first = null;
+  let activeFound = false;
+  for (const panel of document.querySelectorAll('#tab-sandbox .subtab-panel')) {
+    const section = panel.id.replace('sandbox-subtab-', '');
+    const fields = panel.querySelectorAll('.form-group,.custom-checkbox-label');
+    for (const field of fields) {
+      const control = field.querySelector('input, select');
+      const text = field.textContent + ' ' + (control?.id || '');
+      field.hidden = !!q && !text.toLowerCase().includes(q);
+      if (!field.hidden) {
+        count++;
+        first = first || section;
+        if (section === currentSandboxSubtab) activeFound = true;
       }
     }
-
-    if (subMatches > 0 && !firstMatchSubtab) {
-      firstMatchSubtab = sub;
-    }
-    totalMatches += subMatches;
-  });
-
-  const stats = document.getElementById('sandbox-search-stats');
-  if (stats) {
-    stats.textContent = q ? `Найдено совпадений: ${totalMatches}` : '';
+    panel.querySelectorAll('.col').forEach(col => {
+      col.hidden = !!q && !col.querySelector('.form-group:not([hidden]),.custom-checkbox-label:not([hidden])');
+    });
   }
-
-  if (q && firstMatchSubtab) {
-    const activeSub = document.querySelector('#tab-sandbox .subtab-panel.active');
-    if (activeSub && activeSub.querySelectorAll('.sb-field:not([style*="display: none"])').length === 0) {
-      switchSandboxSubtab(firstMatchSubtab);
-    }
-  }
+  byId('sandbox-search-stats').textContent = q ? String(count) : '';
+  if (first && q && !activeFound) switchSandboxSubtab(first);
 }
 
 // ── Backups Management ────────────────────────────────────────────
@@ -2304,12 +2285,12 @@ async function loadBackups() {
       const date = b.modified || '--';
 
       html += `<tr>
-        <td style="font-family: var(--font-mono); font-size: 12px; color: #64b5f6;">📦 ${name}</td>
+        <td style="font-family: var(--font-mono); font-size: 12px; color: #64b5f6;">📦 ${escapeHtml(name)}</td>
         <td><b>${size}</b></td>
         <td style="color: var(--text-muted);">${date}</td>
         <td style="text-align: right; white-space: nowrap;">
-          <button class="btn btn-secondary" onclick="restoreBackup('${name}')" style="padding: 4px 10px; font-size: 11px; margin-right: 6px;">📥 Восстановить</button>
-          <button class="btn btn-danger" onclick="deleteBackup('${name}')" style="padding: 4px 10px; font-size: 11px;">🗑️ Удалить</button>
+          <button class="btn btn-secondary" data-file="${escapeHtml(name)}" onclick="restoreBackup(this.dataset.file)" style="padding: 4px 10px; font-size: 11px; margin-right: 6px;">📥 Восстановить</button>
+          <button class="btn btn-danger" data-file="${escapeHtml(name)}" onclick="deleteBackup(this.dataset.file)" style="padding: 4px 10px; font-size: 11px;">🗑️ Удалить</button>
         </td>
       </tr>`;
     });
@@ -2363,4 +2344,131 @@ async function restoreBackup(filename) {
   } catch (e) {
     alert('Сетевая ошибка восстановления');
   }
+}
+
+// Shared UI state for the dashboard and its secondary panels.
+const byId = id => document.getElementById(id);
+const dirty = new Set();
+function markDirty(section,changed) {
+  if (changed) dirty.add(section); else dirty.delete(section);
+  document.querySelectorAll('.tab-btn').forEach(button => {
+    if (button.getAttribute('onclick').includes(section)) button.classList.toggle('dirty',changed);
+  });
+}
+for (const section of ['settings','sandbox']) {
+  byId('tab-'+section).addEventListener('input',e => {
+    if (e.target.matches('[id^=ini-],[id^=sb-],[data-mod-table],.modopt-input')) markDirty(section,true);
+  });
+}
+window.addEventListener('beforeunload',e => {
+  if (dirty.size) { e.preventDefault(); e.returnValue = ''; }
+});
+function translateShell() {
+  const ru = currentLang === 'ru';
+  const pages = ru ? ['Обзор','Настройки','Песочница','Моды','Карта','Копии','Установка'] :
+    ['Overview','Settings','Sandbox','Mods','Map','Backups','Installation'];
+  document.querySelectorAll('.tab-btn span').forEach((el,i) => el.textContent = pages[i]);
+  byId('section-name').textContent = document.querySelector('.tab-btn.active span')?.textContent || pages[0];
+  const stats = ru ? ['Игроки','CPU · VPS','ОЗУ сервера','Время работы'] : ['Players','CPU · VPS','Server RAM','Uptime'];
+  document.querySelectorAll('.stats span').forEach((el,i) => el.textContent = stats[i]);
+}
+const historyLines = [[],[],[]];
+function plot(index,value,color) {
+  if (!Number.isFinite(value)) return;
+  const points = historyLines[index];
+  points.push(value);
+  if (points.length > 36) points.shift();
+  const canvas = document.querySelectorAll('.stats canvas')[index];
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,300,150);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  const max = Math.max(1,...points);
+  points.forEach((v,i) => ctx.lineTo(300-(points.length-1-i)*8.5,142-v*132/max));
+  ctx.stroke();
+}
+function escapeHtml(value) {
+  const el = document.createElement('span');
+  el.textContent = String(value);
+  return el.innerHTML.replaceAll('"','&quot;').replaceAll("'",'&#39;');
+}
+async function api(url,method='GET',payload) {
+  const res = await fetch(url,{method,headers:getHeaders(),body:JSON.stringify(payload)});
+  if (!res.ok) throw Error('HTTP ' + res.status);
+  const data = await res.json();
+  if (data.success === false) throw Error(data.message || 'Ошибка операции');
+  return data;
+}
+async function loadWatchdog() {
+  try { byId('chk-watchdog').checked = (await api('/api/watchdog')).enabled; }
+  catch (e) { showToast(e.message); }
+}
+async function deleteBackup(file) {
+  if (!confirm('Удалить архив «' + file + '»?')) return;
+  try { await api('/api/backups/'+encodeURIComponent(file),'DELETE'); await loadBackups(); }
+  catch (e) { showToast(e.message); }
+}
+let installTimer;
+async function pollInstall() {
+  clearTimeout(installTimer);
+  if (!byId('tab-install').classList.contains('active')) return;
+  try {
+    const data = await api('/api/install/status');
+    byId('btn-do-install').disabled = data.running;
+    byId('install-status-msg').textContent = data.message;
+    byId('install-status-pct').textContent = data.progress+'%';
+    byId('install-progress-fill').style.width = data.progress+'%';
+    const output = byId('install-log-output');
+    output.textContent = data.log;
+    output.scrollTop = output.scrollHeight;
+    if (data.running) installTimer = setTimeout(pollInstall,1500);
+  } catch(e) {
+    byId('install-status-msg').textContent = e.message;
+    installTimer = setTimeout(pollInstall,5000);
+  }
+}
+async function loadInstallInfo() {
+  pollInstall();
+  const rows = byId('steam-branch-rows');
+  try {
+    const branches = await api('/api/install/branches');
+    rows.replaceChildren();
+    branches.forEach(item => {
+      const button = document.createElement('button');
+      const label = document.createElement('span');
+      const date = document.createElement('span');
+      label.textContent = (item['name_'+currentLang] || item.name) + ' · ' + item.key;
+      date.textContent = item['date_'+currentLang] || item.date_str;
+      button.append(label,date);
+      button.setAttribute('aria-pressed', String((byId('install-branch').value || 'public') === item.key));
+      button.onclick = () => {
+        byId('install-branch').value = item.key;
+        byId('beta-hidden-branch').value = '';
+        rows.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed',String(b === button)));
+      };
+      rows.append(button);
+    });
+  } catch(e) { rows.textContent = e.message; }
+}
+async function checkSteamUpdate() {
+  try {
+    const data = await api('/api/install/check-update');
+    showToast('Steam · ' + (data.installed_version || '—') + ' → ' + (data.latest_version || '—'));
+  } catch(e) { showToast(e.message); }
+}
+function checkBetaCode() {
+  const msg = byId('beta-code-msg');
+  msg.style.display = 'block';
+  msg.textContent = byId('beta-access-code').value ? 'Код проверит SteamCMD при установке.' : 'Введите код доступа';
+}
+async function startInstallation() {
+  const branch = byId('beta-hidden-branch').value.trim() || byId('install-branch').value || 'public';
+  if (!confirm('Установить или обновить сервер · '+branch+'?')) return;
+  byId('btn-do-install').disabled = true;
+  try {
+    await api('/api/install/start','POST',{branch,password:byId('beta-access-code').value});
+    byId('beta-access-code').value = '';
+    await pollInstall();
+  } catch(e) { byId('btn-do-install').disabled=false; showToast(e.message); }
 }

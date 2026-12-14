@@ -459,19 +459,21 @@ class ServerProcess(QObject):
 
         self.process = None
 
-    def send_command(self, command: str):
+    def send_command(self, command: str) -> bool:
         """Send a command to the server console."""
         if not self.is_running():
             logger.warning("Cannot send command - server not running")
-            return
+            return False
 
         try:
             if self.process and self.process.stdin:
                 self.process.stdin.write(command + "\n")
                 self.process.stdin.flush()
                 logger.info(f"Sent command: {command}")
+                return True
         except Exception as e:
             logger.error(f"Failed to send command: {e}")
+        return False
 
     def is_running(self) -> bool:
         """Check if the server process is running."""

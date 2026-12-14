@@ -46,7 +46,7 @@ def test_web_preferences_endpoint(temp_paths):
     from web.server import create_app
     from web.auth import AuthManager
 
-    am = AuthManager()
+    am = AuthManager(temp_paths["zomboid_dir"] / "web_auth.json")
     token = am.create_session()
 
     app = create_app(paths=temp_paths, auth_manager=am)

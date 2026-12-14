@@ -1,2 +1,2 @@
-#!/bin/bash
-exec "$(dirname "$0")/scripts/setup_vps.sh" "$@"
+#!/usr/bin/env bash
+exec bash "$(dirname "$0")/scripts/setup_vps.sh" "$@"

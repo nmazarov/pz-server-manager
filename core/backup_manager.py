@@ -69,6 +69,8 @@ class BackupManager(QObject):
         """Create a complete ZIP backup of server save, database, and configurations."""
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         filename = f"{self.server_name}_{tag}_{timestamp}.zip"
+        if Path(filename).name != filename or "/" in filename or "\\" in filename:
+            raise ValueError("Invalid backup name")
         zip_path = self.backup_dir / filename
 
         save_folder = self.zomboid_dir / 'Saves' / 'Multiplayer' / self.server_name
@@ -154,8 +156,7 @@ class BackupManager(QObject):
                     elif member.startswith("Saves/"):
                         base_dest = self.zomboid_dir / "Saves" / "Multiplayer"
                         # Sanitize member name to prevent traversal
-                        sanitized_member = member.replace(f"Saves/{self.server_name}/", "")
-                        dest = base_dest / sanitized_member
+                        dest = base_dest / member[len("Saves/"):]
                     else:
                         continue
                     

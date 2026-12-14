@@ -517,3 +517,26 @@ QPushButton#quick_btn:hover {
 QPushButton#quick_btn:pressed {
     background-color: #131720;
 }
+
+/* PZ Manager 2.0 */
+QMainWindow, QDialog, QWidget { background-color:#0c1014; color:#eef3f5; selection-background-color:#21534a; }
+QLabel, QCheckBox, QRadioButton { background:transparent; }
+QFrame#rail { background:#11161c; border-right:1px solid #28333d; }
+QFrame#rail QPushButton { background:transparent; text-align:left; padding:12px 10px; border:none; font-size:14px; color:#bfccd6; }
+QFrame#rail QPushButton:hover {background:#1c2831;}
+QFrame#rail QPushButton:checked {background:#17332e; color:#55e5ae;}
+QFrame#header_banner, QFrame#status_card, QFrame#controls { background:transparent; border:none; }
+QFrame#header_banner QPushButton, QPushButton#quick_btn {background:#1c252d; color:#dce6ed; border:1px solid #34404b; border-radius:7px; padding:7px 11px;}
+QLabel#page_heading { font-size:19px; font-weight:600; }
+QLabel#reading { font-size:21px; font-weight:600; }
+QLineEdit#world {background:rgba(10,21,26,155);border:1px solid #43535c;color:#fff;font-size:22px;font-weight:600;padding:6px 12px;}
+QLineEdit#world:focus {border-color:#55e5ae;}
+QFrame#metric, QGroupBox {background:#141a21; border:1px solid #28333d; border-radius:12px;}
+QGroupBox::title {color:#d2dee6; background:#141a21;}
+QTabWidget#pages::pane {border:none; background:#0c1014;}
+QTabBar::tab:selected {background:#17332e; color:#55e5ae; border-bottom:2px solid #55e5ae;}
+QPushButton {background:#1c252d; color:#edf2f5; border:1px solid #34404b; border-radius:7px;padding:7px 10px;}
+QPushButton:hover, QFrame#header_banner QPushButton:hover, QPushButton#quick_btn:hover {background:#293944;}
+QPushButton:disabled {background:#192129; color:#82929e; border-color:#253039;}
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QListWidget, QPlainTextEdit, QTextEdit, QTableWidget {background:#0f1419; border:1px solid #29343c; border-radius:7px;}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QPushButton:focus {border:1px solid #55e5ae;}

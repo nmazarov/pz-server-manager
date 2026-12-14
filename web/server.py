@@ -40,6 +40,7 @@ from core.watchdog_manager import WatchdogManager
 from core.network_helper import NetworkHelper
 from core.map_manager import MapManager
 from web.auth import AuthManager
+from core.dashboard import snapshot
 
 logger = logging.getLogger("pz_web")
 
@@ -74,7 +75,7 @@ def create_app(
 ) -> FastAPI:
     """Create and configure the FastAPI web application."""
     limiter = Limiter(key_func=get_remote_address)
-    app = FastAPI(title="PZ Server Manager Web", version="1.3.6")
+    app = FastAPI(title="PZ Server Manager Web", version="2.0.0")
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
     
@@ -104,17 +105,30 @@ def create_app(
             player_manager = None
 
     map_manager = MapManager(paths, "servertest")
-    watchdog_enabled = [True]
-    current_srv_name = ["servertest"]
-    current_srv_ram = [6]
+    from core.config_manager import AppPreferences
+    saved = AppPreferences.load(paths)
+    watchdog_enabled = [saved.get('watchdog_enabled', True)]
+    current_srv_name = [saved.get('last_server_name', 'servertest')]
+    current_srv_ram = [saved.get('last_ram_gb', 6)]
+
+    def select_world(name):
+        if not name or name in ('.', '..') or any(c in name for c in '/\\\0'):
+            raise HTTPException(400, "Invalid server name")
+        current_srv_name[0] = name
+        for manager in (config_manager, mod_manager, player_manager):
+            if manager is not None:
+                manager.set_server_name(name)
+        map_manager.server_name = name
+
+    select_world(current_srv_name[0])
 
     def on_proc_exit(code: int):
-        if watchdog_enabled[0] and code != 0 and not server_process.is_running:
+        if watchdog_enabled[0] and code != 0 and not server_process.is_running():
             logger.warning(f"Watchdog: Server exited unexpectedly (code {code}), restarting in 5s...")
             add_console_line(f"🛡️ [Watchdog]: Обнаружен краш сервера (код {code}). Авто-перезапуск через 5 сек...")
             def do_restart():
-                if watchdog_enabled[0] and not server_process.is_running:
-                    server_process.start_server(name=current_srv_name[0], ram_gb=current_srv_ram[0])
+                if watchdog_enabled[0] and not server_process.is_running():
+                    server_process.start(server_name=current_srv_name[0], ram_gb=current_srv_ram[0])
             threading.Timer(5.0, do_restart).start()
 
     if hasattr(server_process, 'process_exited'):
@@ -285,97 +299,9 @@ def create_app(
 
     # ── System Metrics Helper ───────────────────────────────────────
     def get_system_metrics() -> dict:
-        total_gb, used_gb, pct = 0.0, 0.0, 0
-        if os.name == 'nt':
-            try:
-                import ctypes
-                from ctypes import wintypes
-                class MEMORYSTATUSEX(ctypes.Structure):
-                    _fields_ = [
-                        ('dwLength', wintypes.DWORD),
-                        ('dwMemoryLoad', wintypes.DWORD),
-                        ('ullTotalPhys', ctypes.c_uint64),
-                        ('ullAvailPhys', ctypes.c_uint64),
-                        ('ullTotalPageFile', ctypes.c_uint64),
-                        ('ullAvailPageFile', ctypes.c_uint64),
-                        ('ullTotalVirtual', ctypes.c_uint64),
-                        ('ullAvailVirtual', ctypes.c_uint64),
-                        ('sullAvailExtendedVirtual', ctypes.c_uint64),
-                    ]
-                mem = MEMORYSTATUSEX()
-                mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
-                if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
-                    used_gb = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024 ** 3)
-                    total_gb = mem.ullTotalPhys / (1024 ** 3)
-                    pct = int(mem.dwMemoryLoad)
-            except Exception:
-                pass
-        else:
-            try:
-                meminfo = {}
-                with open('/proc/meminfo', 'r') as f:
-                    for line in f:
-                        p = line.split(':')
-                        if len(p) == 2:
-                            meminfo[p[0].strip()] = int(p[1].split()[0])
-                t_kb = meminfo.get('MemTotal', 0)
-                a_kb = meminfo.get('MemAvailable', meminfo.get('MemFree', 0))
-                u_kb = t_kb - a_kb
-                if t_kb > 0:
-                    pct = int(u_kb / t_kb * 100)
-                    used_gb = u_kb / (1024 * 1024)
-                    total_gb = t_kb / (1024 * 1024)
-            except Exception:
-                pass
-
-        srv_ram_mb = 0
-        root_pid = server_process.get_pid() if server_process.is_running() else None
-        if root_pid:
-            if os.name == 'nt':
-                try:
-                    import ctypes
-                    from ctypes import wintypes
-                    class PROCESS_MEMORY_COUNTERS_EX(ctypes.Structure):
-                        _fields_ = [
-                            ('cb', wintypes.DWORD),
-                            ('PageFaultCount', wintypes.DWORD),
-                            ('PeakWorkingSetSize', ctypes.c_size_t),
-                            ('WorkingSetSize', ctypes.c_size_t),
-                            ('QuotaPeakPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaNonPagedPoolUsage', ctypes.c_size_t),
-                            ('PagefileUsage', ctypes.c_size_t),
-                            ('PeakPagefileUsage', ctypes.c_size_t),
-                            ('PrivateUsage', ctypes.c_size_t),
-                        ]
-                    handle = ctypes.windll.kernel32.OpenProcess(0x0410, False, root_pid)
-                    if handle:
-                        c = PROCESS_MEMORY_COUNTERS_EX()
-                        c.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS_EX)
-                        if ctypes.windll.psapi.GetProcessMemoryInfo(handle, ctypes.byref(c), c.cb):
-                            srv_ram_mb = c.WorkingSetSize // (1024 * 1024)
-                        ctypes.windll.kernel32.CloseHandle(handle)
-                except Exception:
-                    pass
-            else:
-                try:
-                    with open(f'/proc/{root_pid}/status', 'r') as f:
-                        for line in f:
-                            if line.startswith('VmRSS:'):
-                                srv_ram_mb = int(line.split()[1]) // 1024
-                                break
-                except Exception:
-                    pass
-
-        return {
-            "vps_ram_used_gb": round(used_gb, 2),
-            "vps_ram_total_gb": round(total_gb, 2),
-            "vps_ram_percent": pct,
-            "server_ram_mb": srv_ram_mb,
-            "server_running": server_process.is_running(),
-            "server_pid": root_pid
-        }
+        running = server_process.is_running()
+        pid = server_process.get_pid() if running else None
+        return dict(snapshot(pid), server_running=running, server_pid=pid)
 
     # ── Background Metrics Broadcast Task ───────────────────────────
     async def metrics_broadcaster():
@@ -498,6 +424,7 @@ def create_app(
             "game_port": game_port,
             "server_name": saved_server_name,
             "ram_gb": saved_ram_gb,
+            "auto_backup": prefs.get("auto_backup", True),
             "stage": current_launch_stage[0],
             "metrics": get_system_metrics()
         }
@@ -507,7 +434,10 @@ def create_app(
         if server_process.is_running():
             return {"success": False, "message": "Server is already running."}
 
-        name = req.server_name.strip() or "servertest"
+        if install_state["running"]:
+            return {"success": False, "message": "Дождитесь завершения установки"}
+        name = (req.server_name or "").strip() or "servertest"
+        select_world(name)
         ram_gb = int(req.ram_gb or 6)
 
         from core.config_manager import AppPreferences
@@ -515,11 +445,13 @@ def create_app(
             'last_server_name': name,
             'last_ram_gb': ram_gb
         })
+        current_srv_ram[0] = ram_gb
         # Pre-launch auto backup
         try:
-            bm = BackupManager(paths, server_name=name)
-            bm.create_backup(tag="launch")
-            add_console_line(f"📦 Pre-launch auto-backup created for world '{name}'")
+            if AppPreferences.load(paths).get('auto_backup', True):
+                bm = BackupManager(paths, server_name=name)
+                bm.create_backup(tag="launch")
+                add_console_line(f"📦 Pre-launch auto-backup created for world '{name}'")
         except Exception as e:
             logger.warning(f"Backup error: {e}")
 
@@ -545,6 +477,12 @@ def create_app(
     @app.post("/api/preferences")
     def api_save_preferences(data: Dict[str, Any], token: str = Depends(get_token)):
         from core.config_manager import AppPreferences
+        if data.get("last_server_name"):
+            if server_process.is_running() and data["last_server_name"] != current_srv_name[0]:
+                raise HTTPException(409, "Stop the server before changing worlds")
+            select_world(data["last_server_name"])
+        if "watchdog_enabled" in data:
+            watchdog_enabled[0] = bool(data["watchdog_enabled"])
         AppPreferences.save(paths, data)
         return {"success": True}
 
@@ -558,7 +496,7 @@ def create_app(
 
     @app.post("/api/server/restart")
     def api_server_restart(token: str = Depends(get_token)):
-        server_process.restart()
+        server_process.restart(current_srv_name[0], ram_gb=current_srv_ram[0])
         add_console_line("Restarting server...")
         return {"success": True}
 
@@ -619,8 +557,10 @@ def create_app(
     @app.post("/api/players/action")
     def api_player_action(req: PlayerActionReq, token: str = Depends(get_token)):
         act = req.action.lower()
+        if act in ("kick", "ban") and req.player not in player_manager.get_online_players():
+            return {"success": False, "message": "Игрок уже вышел"}
         if act == "refresh":
-            if server_process.is_running:
+            if server_process.is_running():
                 server_process.send_command("players")
             return {"success": True, "players": player_manager.get_online_players()}
         elif act == "kick":
@@ -640,11 +580,12 @@ def create_app(
         else:
             return {"success": False, "message": "Unknown action"}
 
-        if cmd and server_process.is_running:
-            server_process.send_command(cmd)
+        if cmd and server_process.is_running():
+            if not server_process.send_command(cmd):
+                return {"success": False, "message": "Консоль сервера недоступна"}
             add_console_line(f"> [Player Action]: {cmd}")
             return {"success": True, "command": cmd}
-        elif not server_process.is_running:
+        elif not server_process.is_running():
             return {"success": False, "message": "Сервер не запущен"}
         return {"success": True}
 
@@ -942,6 +883,8 @@ def create_app(
 
     @app.post("/api/install/start")
     def api_install_start(req: InstallReq, token: str = Depends(get_token)):
+        if server_process.is_running():
+            return {"success": False, "message": "Сначала остановите игровой сервер"}
         if install_state["running"]:
             return {"success": False, "message": "Installation already in progress"}
 
@@ -964,7 +907,7 @@ def create_app(
                     ),
                     log_callback=lambda l: (
                         install_state["logs"].append(l),
-                        on_live_output(f"[Installer]: {l}")
+                        add_console_line(f"[Installer]: {l}")
                     )
                 )
                 install_state["progress"] = 100
@@ -985,7 +928,7 @@ def create_app(
 
     @app.get("/api/backups")
     def api_get_backups(token: str = Depends(get_token)):
-        bm = BackupManager(paths)
+        bm = BackupManager(paths, current_srv_name[0])
         return bm.list_backups()
 
     class BackupCreateReq(BaseModel):
@@ -994,7 +937,7 @@ def create_app(
     @app.post("/api/backups/create")
     def api_create_backup(req: Optional[BackupCreateReq] = None, token: str = Depends(get_token)):
         try:
-            bm = BackupManager(paths)
+            bm = BackupManager(paths, current_srv_name[0])
             tag = req.tag if (req and req.tag) else "manual"
             b_path = bm.create_backup(tag=tag)
             return {"success": True, "file": Path(b_path).name}
@@ -1007,11 +950,14 @@ def create_app(
     @app.post("/api/backups/restore")
     def api_restore_backup(req: BackupRestoreReq, token: str = Depends(get_token)):
         try:
-            bm = BackupManager(paths)
+            bm = BackupManager(paths, current_srv_name[0])
             b_file = bm.backup_dir / req.filename
             if not b_file.exists():
                 return {"success": False, "message": "Файл резервной копии не найден"}
-            bm.restore_backup(b_file)
+            if server_process.is_running():
+                return {"success": False, "message": "Сначала остановите сервер"}
+            if b_file.name != req.filename or b_file.suffix != ".zip" or not bm.restore_backup(b_file):
+                return {"success": False, "message": "Не удалось восстановить архив"}
             return {"success": True}
         except Exception as e:
             return {"success": False, "message": str(e)}
@@ -1019,11 +965,13 @@ def create_app(
     @app.delete("/api/backups/{filename}")
     def api_delete_backup(filename: str, token: str = Depends(get_token)):
         try:
-            bm = BackupManager(paths)
+            bm = BackupManager(paths, current_srv_name[0])
             b_file = bm.backup_dir / filename
             if not b_file.exists():
                 return {"success": False, "message": "Файл не найден"}
-            bm.delete_backup(b_file)
+            if b_file.name != filename or b_file.suffix != ".zip":
+                return {"success": False, "message": "Некорректное имя архива"}
+            b_file.unlink()
             return {"success": True}
         except Exception as e:
             return {"success": False, "message": str(e)}

@@ -222,7 +222,7 @@ class DialogsMixin:
 
         # Header info
         header_frame = QFrame()
-        header_frame.setStyleSheet("background-color: #252526; border: 1px solid #3c3c3c; border-radius: 6px; padding: 6px;")
+        header_frame.setStyleSheet("background-color: #141a21; border: 1px solid #28333d; border-radius: 6px; padding: 6px;")
         hl = QHBoxLayout(header_frame)
         hl.setContentsMargins(8, 4, 8, 4)
         info_lbl = QLabel(f"📂 <b>{tr('col_filename')}:</b> {self.backup_manager.backup_dir}")
@@ -247,11 +247,11 @@ class DialogsMixin:
         table.setAlternatingRowColors(True)
         table.setStyleSheet("""
             QTableWidget {
-                background-color: #1e1e1e;
-                alternate-background-color: #252526;
+                background-color: #0f1419;
+                alternate-background-color: #141a21;
                 color: #e0e0e0;
-                gridline-color: #333333;
-                border: 1px solid #3c3c3c;
+                gridline-color: #17332e;
+                border: 1px solid #28333d;
                 border-radius: 4px;
             }
             QHeaderView::section {
@@ -259,7 +259,7 @@ class DialogsMixin:
                 color: #cccccc;
                 padding: 6px;
                 font-weight: bold;
-                border: 1px solid #3c3c3c;
+                border: 1px solid #28333d;
             }
             QTableWidget::item:selected {
                 background-color: #264f78;
@@ -288,7 +288,7 @@ class DialogsMixin:
         # Action Buttons Row
         btn_row = QHBoxLayout()
         create_btn = QPushButton("➕ " + tr('btn_create_backup'))
-        create_btn.setStyleSheet("background-color: #1e6b3b; color: #ffffff; font-weight: bold; padding: 6px 14px;")
+        create_btn.setStyleSheet("background-color: #096749; color: #ffffff; font-weight: bold; padding: 6px 14px;")
         btn_row.addWidget(create_btn)
 
         restore_btn = QPushButton("🔄 " + tr('btn_restore_backup'))
@@ -370,6 +370,10 @@ class DialogsMixin:
                 except Exception as e:
                     QMessageBox.critical(dialog, tr('error'), f"Failed to delete backup: {e}")
 
+        reset_world = QPushButton("Удалить мир…" if get_language() == "ru" else "Delete world…")
+        reset_world.setStyleSheet("color:#ffaaaa")
+        reset_world.clicked.connect(self.delete_save_world_action)
+        vlayout.addWidget(reset_world, 0, Qt.AlignRight)
         create_btn.clicked.connect(do_create)
         restore_btn.clicked.connect(do_restore)
         del_btn.clicked.connect(do_delete)
@@ -379,19 +383,22 @@ class DialogsMixin:
     def delete_save_world_action(self):
         name = self.server_name_input.text().strip() or 'servertest'
         save_dir = self.paths['zomboid_dir'] / 'Saves' / 'Multiplayer' / name
+        ru = get_language() == 'ru'
+        if self.server_process.is_running():
+            QMessageBox.warning(self, tr('warning'), 'Сначала остановите сервер.' if ru else 'Stop the server first.')
+            return
+        if save_dir.is_symlink() or save_dir.resolve().parent != (self.paths['zomboid_dir'] / 'Saves' / 'Multiplayer').resolve():
+            QMessageBox.warning(self, tr('warning'), 'Invalid world path')
+            return
         if save_dir.exists():
-            res = QMessageBox.question(
-                self,
-                tr('confirm'),
-                f"Вы действительно хотите сбросить/удалить сохранение мира '{name}'?\n"
-                f"Это решит проблему несовместимости версий карт (Build 41 / Build 42).\n\n"
-                f"Путь: {save_dir}",
-                QMessageBox.Yes | QMessageBox.No
-            )
+            text = (f"Удалить мир «{name}»? Прогресс будет потерян. Сначала создайте копию." if ru
+                    else f"Delete world “{name}”? Progress will be lost. Create a backup first.")
+            res = QMessageBox.question(self, tr('confirm'), text + "\n" + str(save_dir),
+                                       QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if res == QMessageBox.Yes:
                 import shutil
                 try:
-                    shutil.rmtree(save_dir, ignore_errors=True)
+                    shutil.rmtree(save_dir)
                     QMessageBox.information(
                         self,
                         tr('success'),
@@ -420,7 +427,7 @@ class DialogsMixin:
         if res == QMessageBox.Yes and save_dir.exists():
             import shutil
             try:
-                shutil.rmtree(save_dir, ignore_errors=True)
+                shutil.rmtree(save_dir)
                 QMessageBox.information(
                     self,
                     "Успех",
@@ -503,16 +510,16 @@ class WebSecurityDialog(QDialog):
 
         self.setStyleSheet("""
             QDialog {
-                background-color: #252526;
+                background-color: #141a21;
                 color: #ffffff;
             }
             QLabel {
                 color: #e0e0e0;
             }
             QSpinBox, QLineEdit {
-                background-color: #1e1e1e;
-                color: #40ff40;
-                border: 1px solid #3c3c3c;
+                background-color: #0f1419;
+                color: #55e5ae;
+                border: 1px solid #28333d;
                 border-radius: 4px;
                 padding: 6px 10px;
                 font-size: 13px;
@@ -522,7 +529,7 @@ class WebSecurityDialog(QDialog):
                 border: 1px solid #2eb84d;
             }
             QPushButton {
-                background-color: #333333;
+                background-color: #17332e;
                 color: #ffffff;
                 border: 1px solid #444444;
                 border-radius: 4px;
@@ -555,7 +562,7 @@ class WebSecurityDialog(QDialog):
 
         # Port selection
         port_box = QGroupBox(tr('web_port_label'))
-        port_box.setStyleSheet("QGroupBox { font-weight: bold; color: #40ff40; border: 1px solid #3c3c3c; border-radius: 6px; margin-top: 6px; padding-top: 14px; }")
+        port_box.setStyleSheet("QGroupBox { font-weight: bold; color: #55e5ae; border: 1px solid #28333d; border-radius: 6px; margin-top: 6px; padding-top: 14px; }")
         port_layout = QHBoxLayout(port_box)
 
         self.port_spin = QSpinBox()
@@ -570,7 +577,7 @@ class WebSecurityDialog(QDialog):
 
         # Password selection
         pw_box = QGroupBox(tr('web_pw_label'))
-        pw_box.setStyleSheet("QGroupBox { font-weight: bold; color: #40ff40; border: 1px solid #3c3c3c; border-radius: 6px; margin-top: 6px; padding-top: 14px; }")
+        pw_box.setStyleSheet("QGroupBox { font-weight: bold; color: #55e5ae; border: 1px solid #28333d; border-radius: 6px; margin-top: 6px; padding-top: 14px; }")
         pw_layout = QHBoxLayout(pw_box)
 
         self.pw_edit = QLineEdit()

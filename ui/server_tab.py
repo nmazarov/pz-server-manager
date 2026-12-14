@@ -25,88 +25,15 @@ from core.translations import tr, get_language
 from core.server_process import check_ports_in_use
 from core.config_manager import AppPreferences
 from core.network_helper import NetworkHelper
+from core.dashboard import snapshot
+from ui.dashboard import Banner, add_metrics
 
 START_BTN_STYLE = """
-QPushButton#start_btn {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #10b981, stop:1 #059669);
-    border: 1px solid #34d399;
-    border-radius: 7px;
-    color: #ffffff;
-    font-weight: 700;
-    font-size: 13px;
-    padding: 9px 22px;
-}
-QPushButton#start_btn:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #34d399, stop:1 #10b981);
-    border: 1px solid #6ee7b7;
-}
-QPushButton#start_btn:pressed {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #047857, stop:1 #065f46);
-    border: 1px solid #064e3b;
-    padding-top: 11px;
-    padding-bottom: 7px;
-}
-QPushButton#start_btn:disabled {
-    background: #18231e;
-    border: 1px solid #1f3227;
-    color: #3e5246;
-}
+QPushButton#start_btn:enabled {background: #55e5ae; color:#09261d; font-weight:bold; padding:9px;}
+QPushButton#start_btn:hover:enabled {background:#83ffcd;}
 """
-
-STOP_BTN_STYLE = """
-QPushButton#stop_btn {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ef4444, stop:1 #b91c1c);
-    border: 1px solid #f87171;
-    border-radius: 7px;
-    color: #ffffff;
-    font-weight: 700;
-    font-size: 13px;
-    padding: 9px 22px;
-}
-QPushButton#stop_btn:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f87171, stop:1 #dc2626);
-    border: 1px solid #fca5a5;
-}
-QPushButton#stop_btn:pressed {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #991b1b, stop:1 #7f1d1d);
-    border: 1px solid #450a0a;
-    padding-top: 11px;
-    padding-bottom: 7px;
-}
-QPushButton#stop_btn:disabled {
-    background: #251b1b;
-    border: 1px solid #332323;
-    color: #553e3e;
-}
-"""
-
-RESTART_BTN_STYLE = """
-QPushButton#restart_btn {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #3b82f6, stop:1 #1d4ed8);
-    border: 1px solid #60a5fa;
-    border-radius: 7px;
-    color: #ffffff;
-    font-weight: 700;
-    font-size: 13px;
-    padding: 9px 22px;
-}
-QPushButton#restart_btn:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #60a5fa, stop:1 #2563eb);
-    border: 1px solid #93c5fd;
-}
-QPushButton#restart_btn:pressed {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #1e40af, stop:1 #172554);
-    border: 1px solid #0f172a;
-    padding-top: 11px;
-    padding-bottom: 7px;
-}
-QPushButton#restart_btn:disabled {
-    background: #19202c;
-    border: 1px solid #242c3c;
-    color: #3f4c60;
-}
-"""
-
+STOP_BTN_STYLE = "QPushButton#stop_btn:enabled {color:#ffaaaa; padding:9px;}"
+RESTART_BTN_STYLE = "QPushButton#restart_btn:enabled {color:#eff5fa; padding:9px;}"
 
 
 class PulseStatusIndicator(QWidget):
@@ -226,6 +153,12 @@ class ServerTabMixin:
         layout = QVBoxLayout(tab)
 
         # ── Status Banner Card ─────────────────────────────────────────
+        layout.setSpacing(12)
+        hero = Banner()
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(18, 10, 18, 12)
+        hero_layout.setSpacing(3)
+        layout.addWidget(hero)
         status_card = QFrame()
         status_card.setObjectName("status_card")
         sc_layout = QHBoxLayout(status_card)
@@ -254,10 +187,11 @@ class ServerTabMixin:
         self.update_connection_info('stopped')
         self._async_fetch_public_ip()
 
-        layout.addWidget(status_card)
+        hero_layout.addWidget(status_card)
 
         # ── Group: Server Controls ─────────────────────────────────────
-        controls_group = QGroupBox(tr('group_server_control'))
+        controls_group = QFrame()
+        controls_group.setObjectName('controls')
         cl = QVBoxLayout(controls_group)
 
         # Load persistent user preferences
@@ -272,9 +206,12 @@ class ServerTabMixin:
         row_top = QHBoxLayout()
         name_lbl = QLabel(tr('lbl_server_name'))
         name_lbl.setStyleSheet("font-weight: bold;")
-        row_top.addWidget(name_lbl)
+        name_lbl.setVisible(False)
 
         self.server_name_input = QLineEdit(saved_server_name)
+        self.server_name_input.setObjectName('world')
+        self.server_name_input.setAccessibleName(tr('lbl_server_name'))
+        self.server_name_input.setToolTip(tr('lbl_server_name'))
         self.server_name_input.setPlaceholderText("e.g. servertest")
         self.server_name_input.textChanged.connect(self.on_server_name_changed)
         row_top.addWidget(self.server_name_input)
@@ -303,6 +240,7 @@ class ServerTabMixin:
         btn_row = QHBoxLayout()
         self.start_btn = QPushButton("▶ " + tr('btn_start_server'))
         self.start_btn.setObjectName("start_btn")
+        self.refresh_launch_button()
         self.start_btn.setStyleSheet(START_BTN_STYLE)
         self.start_btn.setCursor(Qt.PointingHandCursor)
         self.start_btn.clicked.connect(lambda: self._animate_button_click(self.start_btn, START_BTN_STYLE, "#77ffaa"))
@@ -334,13 +272,6 @@ class ServerTabMixin:
         self._launch_anim_frame = 0
         self._launch_anim_timer.timeout.connect(self._step_launch_animation)
 
-        del_save_btn = QPushButton("🗑️ " + ("Сбросить/Удалить сохранение этого мира" if get_language() == 'ru' else "Reset / Delete this World Save"))
-        del_save_btn.setStyleSheet("background-color: #261616; border: 1px solid #4a2222; color: #f87171; border-radius: 5px; font-size: 11px; padding: 4px 10px;")
-        del_save_btn.setCursor(Qt.PointingHandCursor)
-        del_save_btn.setToolTip("Удаляет сохраненную карту этого мира, если возникла ошибка несовместимости версий карт (например, Build 42 в Build 41)" if get_language() == 'ru' else "Deletes the world save folder for this server if version mismatch occurs")
-        del_save_btn.clicked.connect(self.delete_save_world_action)
-        cl.addWidget(del_save_btn)
-
         chk_row = QHBoxLayout()
         self.auto_backup_checkbox = QCheckBox("📦 " + ("Авто-бэкап мира перед запуском" if get_language() == 'ru' else "Auto-backup world on launch"))
         self.auto_backup_checkbox.setChecked(saved_auto_backup)
@@ -356,7 +287,8 @@ class ServerTabMixin:
         chk_row.addStretch()
         cl.addLayout(chk_row)
 
-        layout.addWidget(controls_group)
+        hero_layout.addWidget(controls_group)
+        add_metrics(self, layout)
 
         # ── Group: Console Output & Live Players Dashboard ─────────────
         console_group = QGroupBox(tr('group_console'))
@@ -370,7 +302,7 @@ class ServerTabMixin:
         self.console_output.setReadOnly(True)
         self.console_output.setMaximumBlockCount(3000)
         self.console_output.setFont(QFont(self._mono_font(), 9))
-        self.console_output.setStyleSheet("background-color: #1e1e1e; color: #d4d4d4;")
+        self.console_output.setStyleSheet("background-color: #0f1419; color: #d4d4d4;")
         left_vbox.addWidget(self.console_output)
 
         self._console_buffer = []
@@ -434,8 +366,8 @@ class ServerTabMixin:
         players_panel.setMaximumWidth(280)
         players_panel.setStyleSheet("""
             QFrame {
-                background-color: #252526;
-                border: 1px solid #3c3c3c;
+                background-color: #141a21;
+                border: 1px solid #28333d;
                 border-radius: 6px;
             }
         """)
@@ -444,15 +376,15 @@ class ServerTabMixin:
         pl_layout.setSpacing(6)
 
         self.lbl_players_count = QLabel(tr('lbl_online_players', count=0))
-        self.lbl_players_count.setStyleSheet("font-size: 13px; font-weight: bold; color: #40ff40; padding: 2px 0;")
+        self.lbl_players_count.setStyleSheet("font-size: 13px; font-weight: bold; color: #55e5ae; padding: 2px 0;")
         pl_layout.addWidget(self.lbl_players_count)
 
         self.players_list = QListWidget()
         self.players_list.setStyleSheet("""
             QListWidget {
-                background-color: #1e1e1e;
+                background-color: #0f1419;
                 color: #e0e0e0;
-                border: 1px solid #333333;
+                border: 1px solid #17332e;
                 border-radius: 4px;
                 padding: 4px;
                 font-size: 12px;
@@ -480,36 +412,36 @@ class ServerTabMixin:
         # Action palette buttons
         p_btns_row1 = QHBoxLayout()
         btn_kick = QPushButton(tr('btn_kick'))
-        btn_kick.setStyleSheet("background-color: #6b3333; color: #ffcccc; font-size: 11px; padding: 4px;")
+        btn_kick.setStyleSheet("background-color: #39252b; color: #ffcccc; font-size: 11px; padding: 4px;")
         btn_kick.clicked.connect(self.kick_selected_player)
         p_btns_row1.addWidget(btn_kick)
 
         btn_ban = QPushButton(tr('btn_ban'))
-        btn_ban.setStyleSheet("background-color: #8b1111; color: #ffffff; font-size: 11px; font-weight: bold; padding: 4px;")
+        btn_ban.setStyleSheet("background-color: #562f38; color: #ffffff; font-size: 11px; font-weight: bold; padding: 4px;")
         btn_ban.clicked.connect(self.ban_selected_player)
         p_btns_row1.addWidget(btn_ban)
         pl_layout.addLayout(p_btns_row1)
 
         p_btns_row2 = QHBoxLayout()
         btn_tp = QPushButton(tr('btn_teleport'))
-        btn_tp.setStyleSheet("background-color: #2b4b6f; color: #ffffff; font-size: 11px; padding: 4px;")
+        btn_tp.setStyleSheet("background-color: #1c252d; color: #ffffff; font-size: 11px; padding: 4px;")
         btn_tp.clicked.connect(self.teleport_selected_player)
         p_btns_row2.addWidget(btn_tp)
 
         btn_admin = QPushButton(tr('btn_admin'))
-        btn_admin.setStyleSheet("background-color: #5b4b1a; color: #ffeb99; font-size: 11px; padding: 4px;")
+        btn_admin.setStyleSheet("background-color: #1c252d; color: #ffeb99; font-size: 11px; padding: 4px;")
         btn_admin.clicked.connect(self.admin_selected_player)
         p_btns_row2.addWidget(btn_admin)
         pl_layout.addLayout(p_btns_row2)
 
         p_btns_row3 = QHBoxLayout()
         btn_wl = QPushButton(tr('btn_whitelist'))
-        btn_wl.setStyleSheet("background-color: #1e5e3a; color: #ffffff; font-size: 11px; padding: 4px;")
+        btn_wl.setStyleSheet("background-color: #1c252d; color: #ffffff; font-size: 11px; padding: 4px;")
         btn_wl.clicked.connect(self.whitelist_selected_player)
         p_btns_row3.addWidget(btn_wl)
 
         btn_ref = QPushButton(tr('btn_refresh_players'))
-        btn_ref.setStyleSheet("background-color: #3a3a3c; color: #ffffff; font-size: 11px; padding: 4px;")
+        btn_ref.setStyleSheet("background-color: #1c252d; color: #ffffff; font-size: 11px; padding: 4px;")
         btn_ref.clicked.connect(self.refresh_players_list)
         p_btns_row3.addWidget(btn_ref)
         pl_layout.addLayout(p_btns_row3)
@@ -517,7 +449,7 @@ class ServerTabMixin:
         split_layout.addWidget(players_panel)
         conl.addLayout(split_layout)
 
-        layout.addWidget(console_group)
+        layout.addWidget(console_group, 1)
         self.tabs.addTab(tab, tr('tab_server'))
 
     def _on_ram_changed(self, *args):
@@ -698,9 +630,13 @@ class ServerTabMixin:
             icons = ["🟡", "🟠"]
             self.status_indicator.setText(icons[self._launch_anim_frame % len(icons)])
 
+    def refresh_launch_button(self):
+        install = 'Установить сервер →' if get_language() == 'ru' else 'Install server →'
+        self.start_btn.setText('▶ ' + tr('btn_start_server') if self.server_installed else install)
+
     def start_server(self):
         if not self.server_installed:
-            QMessageBox.warning(self, tr('server_not_installed'), tr('server_not_installed_msg'))
+            self.show_install_tab()
             return
 
         try:
@@ -986,7 +922,7 @@ class ServerTabMixin:
                 text = f"🌐 Public IP: {pub_str}   |   🏠 Local IP: {loc_str}"
             self.status_detail_label.setStyleSheet(
                 "font-size: 13px; color: #70f3a8; font-family: 'Segoe UI', monospace; "
-                "padding: 4px 10px; background-color: #123020; border: 1px solid #1e6b3b; border-radius: 4px; font-weight: bold;"
+                "padding: 4px 10px; background-color: #123020; border: 1px solid #096749; border-radius: 4px; font-weight: bold;"
             )
         else:
             if is_ru:
@@ -1144,164 +1080,15 @@ class ServerTabMixin:
             self.append_console_output(f'> [📢 Announcement]: servermsg "{clean_msg}"')
 
     def update_server_metrics(self):
-        """Periodic status bar monitor for PC RAM and running PZ Server process RAM/CPU."""
-        if not hasattr(self, 'server_metrics_lbl') or self.server_metrics_lbl is None:
-            return
-
-        sys_ram_text = ""
-        if os.name == 'nt':
-            try:
-                import ctypes
-                from ctypes import wintypes
-
-                class MEMORYSTATUSEX(ctypes.Structure):
-                    _fields_ = [
-                        ('dwLength', wintypes.DWORD),
-                        ('dwMemoryLoad', wintypes.DWORD),
-                        ('ullTotalPhys', ctypes.c_uint64),
-                        ('ullAvailPhys', ctypes.c_uint64),
-                        ('ullTotalPageFile', ctypes.c_uint64),
-                        ('ullAvailPageFile', ctypes.c_uint64),
-                        ('ullTotalVirtual', ctypes.c_uint64),
-                        ('ullAvailVirtual', ctypes.c_uint64),
-                        ('sullAvailExtendedVirtual', ctypes.c_uint64),
-                    ]
-
-                mem = MEMORYSTATUSEX()
-                mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
-                if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
-                    used_gb = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024 ** 3)
-                    total_gb = mem.ullTotalPhys / (1024 ** 3)
-                    sys_ram_text = (
-                        f"🖥️ ПК RAM: {used_gb:.1f}/{total_gb:.1f} ГБ ({mem.dwMemoryLoad}%)"
-                        if get_language() == 'ru' else
-                        f"🖥️ PC RAM: {used_gb:.1f}/{total_gb:.1f} GB ({mem.dwMemoryLoad}%)"
-                    )
-            except Exception:
-                pass
-        else:
-            try:
-                meminfo = {}
-                with open('/proc/meminfo', 'r') as f:
-                    for line in f:
-                        parts = line.split(':')
-                        if len(parts) == 2:
-                            meminfo[parts[0].strip()] = int(parts[1].split()[0])
-                total_kb = meminfo.get('MemTotal', 0)
-                avail_kb = meminfo.get('MemAvailable', meminfo.get('MemFree', 0))
-                used_kb = total_kb - avail_kb
-                if total_kb > 0:
-                    pct = int(used_kb / total_kb * 100)
-                    used_gb = used_kb / (1024 * 1024)
-                    total_gb = total_kb / (1024 * 1024)
-                    sys_ram_text = (
-                        f"🖥️ ПК RAM: {used_gb:.1f}/{total_gb:.1f} ГБ ({pct}%)"
-                        if get_language() == 'ru' else
-                        f"🖥️ PC RAM: {used_gb:.1f}/{total_gb:.1f} GB ({pct}%)"
-                    )
-            except Exception:
-                pass
-
-        if self.server_process and self.server_process.is_running():
-            srv_ram_mb = 0
-            root_pid = self.server_process.get_pid()
-            if root_pid and os.name == 'nt':
-                try:
-                    kernel32 = ctypes.windll.kernel32
-                    psapi = ctypes.windll.psapi
-                    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-                    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-                    kernel32.OpenProcess.restype = wintypes.HANDLE
-                    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-                    kernel32.CloseHandle.restype = wintypes.BOOL
-                    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-
-                    class PROCESSENTRY32(ctypes.Structure):
-                        _fields_ = [
-                            ('dwSize', wintypes.DWORD),
-                            ('cntUsage', wintypes.DWORD),
-                            ('th32ProcessID', wintypes.DWORD),
-                            ('th32DefaultHeapID', ctypes.POINTER(wintypes.ULONG)),
-                            ('th32ModuleID', wintypes.DWORD),
-                            ('cntThreads', wintypes.DWORD),
-                            ('th32ParentProcessID', wintypes.DWORD),
-                            ('pcPriClassBase', wintypes.LONG),
-                            ('dwFlags', wintypes.DWORD),
-                            ('szExeFile', ctypes.c_char * 260)
-                        ]
-
-                    class PROCESS_MEMORY_COUNTERS_EX(ctypes.Structure):
-                        _fields_ = [
-                            ('cb', wintypes.DWORD),
-                            ('PageFaultCount', wintypes.DWORD),
-                            ('PeakWorkingSetSize', ctypes.c_size_t),
-                            ('WorkingSetSize', ctypes.c_size_t),
-                            ('QuotaPeakPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t),
-                            ('QuotaNonPagedPoolUsage', ctypes.c_size_t),
-                            ('PagefileUsage', ctypes.c_size_t),
-                            ('PeakPagefileUsage', ctypes.c_size_t),
-                            ('PrivateUsage', ctypes.c_size_t),
-                        ]
-
-                    pids_to_check = {root_pid}
-                    # Check cached java child pid if still alive to avoid repeated full snapshots
-                    cached_child = getattr(self, '_cached_server_child_pid', None)
-                    if cached_child:
-                        test_handle = kernel32.OpenProcess(0x0400, False, cached_child)
-                        if test_handle:
-                            kernel32.CloseHandle(test_handle)
-                            pids_to_check.add(cached_child)
-                        else:
-                            self._cached_server_child_pid = None
-
-                    if len(pids_to_check) == 1:
-                        hSnapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
-                        if hSnapshot and hSnapshot != -1 and hSnapshot != wintypes.HANDLE(-1).value:
-                            pe = PROCESSENTRY32()
-                            pe.dwSize = ctypes.sizeof(PROCESSENTRY32)
-                            if kernel32.Process32First(hSnapshot, ctypes.byref(pe)):
-                                while True:
-                                    if pe.th32ParentProcessID == root_pid:
-                                        pids_to_check.add(pe.th32ProcessID)
-                                        self._cached_server_child_pid = pe.th32ProcessID
-                                    if not kernel32.Process32Next(hSnapshot, ctypes.byref(pe)):
-                                        break
-                            kernel32.CloseHandle(hSnapshot)
-
-                    for p in pids_to_check:
-                        handle = kernel32.OpenProcess(0x0410, False, p)
-                        if handle:
-                            counters = PROCESS_MEMORY_COUNTERS_EX()
-                            counters.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS_EX)
-                            if psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
-                                srv_ram_mb += counters.WorkingSetSize // (1024 * 1024)
-                            kernel32.CloseHandle(handle)
-                except Exception as e:
-                    logger.debug(f"Metrics collection exception: {e}")
-            elif root_pid and os.name != 'nt':
-                try:
-                    with open(f'/proc/{root_pid}/status', 'r') as f:
-                        for line in f:
-                            if line.startswith('VmRSS:'):
-                                srv_ram_mb = int(line.split()[1]) // 1024
-                                break
-                except Exception as e:
-                    logger.debug(f"Linux process metrics exception: {e}")
-
-            if srv_ram_mb > 1024:
-                srv_ram_str = f"{srv_ram_mb / 1024:.2f} ГБ" if get_language() == 'ru' else f"{srv_ram_mb / 1024:.2f} GB"
-            else:
-                srv_ram_str = f"{srv_ram_mb} МБ" if get_language() == 'ru' else f"{srv_ram_mb} MB"
-
-            server_lbl = f"🟢 Сервер: RAM {srv_ram_str}" if get_language() == 'ru' else f"🟢 Server: RAM {srv_ram_str}"
-            full_status = f"{server_lbl}   |   {sys_ram_text}" if sys_ram_text else server_lbl
-            self.server_metrics_lbl.setStyleSheet("color: #70ff70; font-weight: bold; padding-right: 12px;")
-            self.server_metrics_lbl.setText(full_status)
-        else:
-            self.server_metrics_lbl.setStyleSheet("color: #b0b0b0; font-weight: normal; padding-right: 12px;")
-            self.server_metrics_lbl.setText(sys_ram_text)
+        m = snapshot(self.server_process.get_pid() if self.server_process.is_running() else None)
+        online = len(self.player_manager.get_online_players())
+        self.readings[0].record(str(online), online)
+        self.readings[1].record(f"{m['cpu']:.0f}%", m['cpu'])
+        mb = m['server_ram_mb']
+        self.readings[2].record(f"{mb / 1024:.2f} GB" if mb >= 1024 else f"{mb} MB", mb)
+        hours, seconds = divmod(m['uptime'] or 0, 3600)
+        self.readings[3].record(f"{hours}:{seconds//60:02d}:{seconds%60:02d}" if m['uptime'] is not None else '—')
+        self.server_metrics_lbl.setText(f"RAM  {m['vps_ram_used_gb']} / {m['vps_ram_total_gb']} GB")
 
     @staticmethod
     def _mono_font() -> str:

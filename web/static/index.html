@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>🧟 PZ Server Manager Web</title>
+  <title>PZ Manager 2.0</title>
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
   <link rel="icon" type="image/png" href="/static/icon.png">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=2.0">
 </head>
 <body>
 
@@ -65,34 +65,24 @@
 
   <!-- Top Header Banner -->
   <header>
-    <div class="header-left">
-      <img src="/static/icon.png" alt="Logo" class="header-logo">
-      <div>
-        <div class="header-title">Project Zomboid Server Manager</div>
-        <div class="header-subtitle">Tactical Web Dashboard • Build 41 & 42 Ready</div>
-      </div>
-    </div>
-
+    <div class="crumb">PZ Manager &nbsp; / &nbsp; <strong id="section-name">Обзор</strong></div>
     <div class="header-badges">
       <span id="badge-version" class="badge metric">🎯 Build 42</span>
-      <span id="badge-vps-ram" class="badge metric">🖥️ VPS RAM: -- / --</span>
-      <span id="badge-srv-ram" class="badge metric">🎮 Server RAM: 0 MB</span>
       <button class="btn header-btn-lang" onclick="toggleLanguage()" id="btn-lang" title="Сменить язык / Switch Language">🌐 RU</button>
       <button class="btn header-btn-share" onclick="copyConnectAddress()" title="Скопировать IP и порт сервера">📋 Поделиться</button>
-      <button class="btn header-btn-backups" onclick="switchTab('backups')" title="Перейти к резервным копиям">📦 Бэкапы</button>
       <button class="btn header-btn-logout" onclick="logout()" title="Завершить сессию">🚪 Выйти</button>
     </div>
   </header>
 
   <!-- Navigation Tabs -->
-  <nav class="tab-nav">
-    <button class="tab-btn active" onclick="switchTab('server')">🎮 Управление</button>
-    <button class="tab-btn" onclick="switchTab('settings')">⚙️ Настройки сервера</button>
-    <button class="tab-btn" onclick="switchTab('sandbox')">🧟 Песочница (Sandbox)</button>
-    <button class="tab-btn" onclick="switchTab('mods')">🧩 Моды</button>
-    <button class="tab-btn" onclick="switchTab('install')">📦 Установка & Обновления</button>
-    <button class="tab-btn" onclick="switchTab('backups')">💾 Бэкапы</button>
-    <button class="tab-btn" onclick="switchTab('map')">🗺️ Онлайн-карта</button>
+  <nav class="tab-nav"><div class="brand"><b>PZ</b> Manager <small>2.0</small></div>
+    <button class="tab-btn active" onclick="switchTab('server')"><img src="/static/server.svg" alt=""><span>Обзор</span></button>
+    <button class="tab-btn" onclick="switchTab('settings')"><img src="/static/settings.svg" alt=""><span>Настройки</span></button>
+    <button class="tab-btn" onclick="switchTab('sandbox')"><img src="/static/sandbox.svg" alt=""><span>Песочница</span></button>
+    <button class="tab-btn" onclick="switchTab('mods')"><img src="/static/mods.svg" alt=""><span>Моды</span></button>
+    <button class="tab-btn" onclick="switchTab('map')"><img src="/static/map.svg" alt=""><span>Карта</span></button>
+    <button class="tab-btn" onclick="switchTab('backups')"><img src="/static/backups.svg" alt=""><span>Копии</span></button>
+    <button class="tab-btn" onclick="switchTab('install')"><img src="/static/install.svg" alt=""><span>Установка</span></button>
   </nav>
 
   <!-- Main Content Area -->
@@ -103,11 +93,11 @@
     <!-- ══════════════════════════════════════════════════════════════ -->
     <div id="tab-server" class="tab-panel active">
 
-      <!-- Status Banner Card -->
+      <div class="hero">
       <div class="status-banner-card" id="status-card">
         <div class="status-left">
           <div class="pulse-led offline" id="pulse-led"></div>
-          <div class="status-text-wrap">
+          <div class="status-text-wrap"><h1 id="world-name">—</h1>
             <div class="status-title" id="status-title">СЕРВЕР ОСТАНОВЛЕН</div>
             <div class="status-sub" id="status-sub">Нажмите «Запустить сервер» для старта</div>
           </div>
@@ -123,9 +113,7 @@
 
       <!-- Server Controls Card -->
       <div class="card">
-        <div class="card-title">
-          <span>⚡ Управление сервером</span>
-        </div>
+
         <div class="server-control-grid">
           <div class="form-group" style="margin-bottom: 0; min-width: 180px; flex: 1 1 200px;">
             <label data-i18n="lbl_server_name" style="font-size: 12px; color: var(--text-muted); font-weight: bold;">Имя сервера:</label>
@@ -146,6 +134,7 @@
             </select>
           </div>
           <div class="server-btns-wrap">
+            <button id="first-setup" hidden class="btn btn-start" onclick="switchTab('install')"></button>
             <button id="btn-start" class="btn btn-start" onclick="startServer()" data-i18n="btn_start">▶ Запустить сервер</button>
             <button id="btn-stop" class="btn btn-stop" onclick="stopServer()" disabled data-i18n="btn_stop">⏹ Остановить</button>
             <button id="btn-restart" class="btn btn-restart" onclick="restartServer()" disabled data-i18n="btn_restart">🔄 Перезапустить</button>
@@ -174,6 +163,14 @@
         </div>
       </div>
 
+      </div>
+      <div class="stats">
+        <div><span>Игроки</span><b id="metric-players">—</b><canvas></canvas></div>
+        <div><span>CPU · VPS</span><b id="metric-cpu">—</b><canvas></canvas></div>
+        <div><span>ОЗУ сервера</span><b id="badge-srv-ram">—</b><canvas></canvas></div>
+        <div><span>Время работы</span><b id="metric-time">—</b></div>
+      </div>
+      <div id="badge-vps-ram"></div>
       <!-- Split Layout: Console + Live Players Dashboard -->
       <div class="console-player-split">
         <!-- Live Terminal -->
@@ -210,8 +207,8 @@
               <div class="empty-players-msg">Нет игроков на сервере</div>
             </div>
             <div class="players-btn-row">
-              <button class="btn btn-danger" style="flex: 1; padding: 6px; font-size: 11px;" onclick="kickSelectedPlayer()">Кикнуть</button>
-              <button class="btn btn-danger" style="flex: 1; padding: 6px; font-size: 11px; background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%); border-color: #ef4444;" onclick="banSelectedPlayer()">Забанить</button>
+              <button class="btn btn-danger" style="flex: 1; padding: 6px; font-size: 11px;" disabled onclick="moderatePlayer('kickuser')">Кикнуть</button>
+              <button class="btn btn-danger" style="flex: 1; padding: 6px; font-size: 11px; background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%); border-color: #ef4444;" disabled onclick="moderatePlayer('banuser')">Забанить</button>
             </div>
           </div>
         </div>
@@ -510,6 +507,10 @@
           </div>
         </div>
 
+        <div class="row sandbox-search">
+          <input type="search" class="form-control" placeholder="Поиск по всем категориям" aria-label="Поиск по песочнице" oninput="filterSandbox(this.value)">
+          <output id="sandbox-search-stats"></output>
+        </div>
         <!-- Secondary Sub-tab Navigation (Matching Desktop App) -->
         <div class="subtab-nav">
           <button class="subtab-btn active" id="subtab-btn-zombies" onclick="switchSandboxSubtab('zombies')">🧟 Зомби и Популяция</button>
@@ -1361,7 +1362,7 @@
             <input type="text" id="beta-hidden-branch" class="form-control" placeholder="Название ветки (необязательно)" style="max-width: 200px;">
             <input type="password" id="beta-access-code" class="form-control" placeholder="Код доступа или пароль" style="max-width: 220px;">
             <button class="btn btn-secondary" onclick="checkBetaCode()" style="padding: 6px 14px; background: #1e3a5f; color: #fff; font-weight: bold; font-size: 12px;">
-              Проверить код
+              Код доступа
             </button>
             <span id="beta-code-msg" style="font-size: 12px; color: #34d399; font-weight: bold; display: none;"></span>
           </div>
@@ -1396,7 +1397,7 @@
       <div class="card">
         <div class="card-title">
           <span>💾 Резервные копии мира и конфигураций</span>
-          <button class="btn btn-start" onclick="createBackup()">📦 Создать бэкап сейчас</button>
+          <button class="btn btn-start" onclick="createBackupWithTag()">📦 Создать бэкап сейчас</button>
         </div>
         <div id="backups-container">
           <div style="color: var(--text-muted); padding: 10px;">Загрузка бэкапов...</div>
@@ -1495,7 +1496,7 @@
     </div>
   </main>
 
-  <script src="/static/map.js?v=1.3.6"></script>
-  <script src="/static/app.js?v=1.3.6"></script>
+  <script src="/static/map.js?v=2.0"></script>
+  <script src="/static/app.js?v=2.0"></script>
 </body>
 </html>

@@ -145,7 +145,7 @@ class SandboxTabMixin:
         top_bar.addWidget(self.preset_combo)
 
         self.b_save_preset = QPushButton(tr('btn_save_custom_preset'))
-        self.b_save_preset.setStyleSheet("background-color: #2563eb; color: #ffffff; font-weight: bold; padding: 6px 14px; border-radius: 4px;")
+        self.b_save_preset.setStyleSheet("background-color: #254462; color: #ffffff; font-weight: bold; padding: 6px 14px; border-radius: 4px;")
         self.b_save_preset.clicked.connect(self.save_custom_preset)
         top_bar.addWidget(self.b_save_preset)
 
@@ -159,7 +159,7 @@ class SandboxTabMixin:
         top_bar.addSpacing(10)
 
         b_save = QPushButton(tr('btn_save_sandbox'))
-        b_save.setStyleSheet("background-color: #1e6b3b; color: #ffffff; font-weight: bold; padding: 6px 16px; border-radius: 4px;")
+        b_save.setStyleSheet("background-color: #096749; color: #ffffff; font-weight: bold; padding: 6px 16px; border-radius: 4px;")
         b_save.clicked.connect(self.save_sandbox_settings)
         top_bar.addWidget(b_save)
 
@@ -183,9 +183,9 @@ class SandboxTabMixin:
         # ── Central Subtabs ──
         self.sandbox_subtabs = QTabWidget()
         self.sandbox_subtabs.setStyleSheet("""
-            QTabWidget::pane { border: 1px solid #3c3c3c; background-color: #1a1a1a; border-radius: 4px; }
-            QTabBar::tab { background: #252525; color: #bbb; padding: 8px 16px; margin-right: 3px; border-top-left-radius: 4px; border-top-right-radius: 4px; }
-            QTabBar::tab:selected { background: #333333; color: #40ff40; font-weight: bold; border-bottom: 2px solid #40ff40; }
+            QTabWidget::pane { border: 1px solid #28333d; background-color: #0f1419; border-radius: 4px; }
+            QTabBar::tab { background: #141a21; color: #bbb; padding: 8px 16px; margin-right: 3px; border-top-left-radius: 4px; border-top-right-radius: 4px; }
+            QTabBar::tab:selected { background: #17332e; color: #55e5ae; font-weight: bold; border-bottom: 2px solid #55e5ae; }
             QTabBar::tab:hover { background: #2c2c2c; color: #fff; }
         """)
 
@@ -1378,7 +1378,7 @@ class SandboxTabMixin:
                     border-radius: 6px;
                     margin-top: 10px;
                     padding-top: 16px;
-                    background-color: #212121;
+                    background-color: #0f1419;
                 }
                 QGroupBox::title {
                     subcontrol-origin: margin;

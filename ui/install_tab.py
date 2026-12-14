@@ -73,7 +73,7 @@ class InstallTabMixin:
         self.steam_table_frame.setMinimumHeight(240)
         self.steam_table_frame.setStyleSheet("""
             QFrame#SteamTableFrame {
-                background-color: #212121;
+                background-color: #0f1419;
                 border: 1px solid #383838;
                 border-radius: 6px;
             }
@@ -186,7 +186,7 @@ class InstallTabMixin:
         self.btn_refresh_ver = QPushButton(tr('btn_reload'))
         self.btn_refresh_ver.setFixedHeight(32)
         self.btn_refresh_ver.setStyleSheet(
-            "background-color: #333333; color: #e0e0e0; "
+            "background-color: #17332e; color: #e0e0e0; "
             "padding: 0 14px; border-radius: 4px; border: 1px solid #444444; font-size: 12px;"
         )
         self.btn_refresh_ver.clicked.connect(self.refresh_server_versions)
@@ -235,7 +235,7 @@ class InstallTabMixin:
         self.install_btn.setMaximumWidth(320)
         self.install_btn.setStyleSheet("""
             QPushButton {
-                background-color: #2e663e;
+                background-color: #224139;
                 color: #ffffff;
                 font-size: 13px;
                 font-weight: bold;
@@ -255,7 +255,7 @@ class InstallTabMixin:
         self.update_btn.setMaximumWidth(320)
         self.update_btn.setStyleSheet("""
             QPushButton {
-                background-color: #2b5b7b;
+                background-color: #233449;
                 color: #ffffff;
                 font-size: 13px;
                 font-weight: bold;
@@ -303,6 +303,7 @@ class InstallTabMixin:
             self.paths['steamcmd_dir'] = Path(path) / 'steamcmd'
             from main import check_server_installed
             self.server_installed = check_server_installed(self.paths)
+            self.refresh_launch_button()
             if hasattr(self, 'update_status'):
                 self.update_status()
             if hasattr(self, 'update_target_server_build'):
@@ -437,14 +438,14 @@ class InstallTabMixin:
             else:
                 row.setStyleSheet("""
                     QFrame#SteamBranchRow {
-                        background-color: #252525;
+                        background-color: #141a21;
                         border: 1px solid #2e2e2e;
                         border-left: 4px solid transparent;
                         border-radius: 4px;
                     }
                     QFrame#SteamBranchRow:hover {
                         background-color: #2d2d2d;
-                        border-color: #3c3c3c;
+                        border-color: #28333d;
                     }
                     QFrame#SteamBranchRow QLabel {
                         background: transparent;
@@ -615,6 +616,7 @@ class InstallTabMixin:
             msg_desc = tr('install_complete_msg')
             self.install_status_label.setText('Installation complete!' if get_language() == 'en' else 'Установка завершена!')
         self.server_installed = True
+        self.refresh_launch_button()
         if hasattr(self, 'update_status'):
             self.update_status()
         if hasattr(self, 'update_target_server_build'):

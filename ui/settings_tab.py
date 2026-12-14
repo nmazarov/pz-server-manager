@@ -71,12 +71,15 @@ class SettingsTabMixin:
         def _fmt_form(form):
             form.setContentsMargins(12, 12, 12, 12)
             form.setSpacing(8)
-            form.setFieldGrowthPolicy(QFormLayout.FieldsStayAtSizeHint)
+            form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
 
         def _add_field(form, label_text, ctl, w=280):
-            ctl.setMaximumWidth(w)
+            if w < 280:
+                ctl.setMaximumWidth(w)
             lbl = QLabel(label_text)
             lbl.setFixedWidth(LABEL_W)
+            lbl.setWordWrap(True)
+            lbl.setBuddy(ctl)
             form.addRow(lbl, ctl)
 
         def _add_chk(form, chk):
@@ -346,7 +349,7 @@ class SettingsTabMixin:
         b = QPushButton(tr('btn_save_settings'))
         b.setMinimumHeight(34)
         b.setMinimumWidth(200)
-        b.setStyleSheet("background-color: #1e6b3b; color: #ffffff; font-weight: bold; padding: 6px 18px;")
+        b.setStyleSheet("background-color: #096749; color: #ffffff; font-weight: bold; padding: 6px 18px;")
         b.clicked.connect(self.save_settings)
         row.addWidget(b)
         b2 = QPushButton(tr('btn_reload_settings'))

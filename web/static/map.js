@@ -364,7 +364,7 @@
   }
 
   function drawTiles() {
-    if (!mapInfo) return;
+    if (!mapInfo || !mapInfo.hasTiles) return;
     ctx.imageSmoothingEnabled = s < 1;
     const ideal = selectZoomLevel();
     for (let L = Math.min(4, ideal + 1); L >= ideal; L--) {
@@ -1010,7 +1010,10 @@
     ctx = canvas.getContext('2d');
 
     resizeCanvas();
-    setupEventHandlers();
+    if (!canvas.dataset.bound) {
+      setupEventHandlers();
+      canvas.dataset.bound = '1';
+    }
 
     // Fetch map info
     try {

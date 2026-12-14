@@ -636,7 +636,9 @@ class MapTabMixin:
         # ── Top Toolbar Card ──────────────────────────────────────────
         toolbar_card = QFrame()
         toolbar_card.setObjectName("card")
-        tb_layout = QHBoxLayout(toolbar_card)
+        toolbar_rows = QVBoxLayout(toolbar_card)
+        tb_layout = QHBoxLayout()
+        toolbar_rows.addLayout(tb_layout)
         tb_layout.setContentsMargins(10, 6, 10, 6)
         tb_layout.setSpacing(10)
 
@@ -649,7 +651,7 @@ class MapTabMixin:
             f"color: {status_color}; font-weight: bold; font-size: 12px; "
             "padding: 5px 10px; background: #131922; border-radius: 5px; border: 1px solid #23354b;"
         )
-        tb_layout.addWidget(self.lbl_map_status)
+
 
         # Town jump combobox
         tb_layout.addWidget(QLabel("📍 Город:"))
@@ -668,21 +670,24 @@ class MapTabMixin:
         self.chk_online.setChecked(True)
         self.chk_online.setStyleSheet("padding: 4px 10px; font-size: 11px;")
         self.chk_online.toggled.connect(lambda v: self._toggle_map_layer('online', v))
-        tb_layout.addWidget(self.chk_online)
+        tb_layout.addStretch()
+        filters = QHBoxLayout()
+        toolbar_rows.addLayout(filters)
+        filters.addWidget(self.chk_online)
 
         self.chk_offline = QPushButton("🔵 Оффлайн")
         self.chk_offline.setCheckable(True)
         self.chk_offline.setChecked(True)
         self.chk_offline.setStyleSheet("padding: 4px 10px; font-size: 11px;")
         self.chk_offline.toggled.connect(lambda v: self._toggle_map_layer('offline', v))
-        tb_layout.addWidget(self.chk_offline)
+        filters.addWidget(self.chk_offline)
 
         self.chk_dead = QPushButton("🔴 Погибшие")
         self.chk_dead.setCheckable(True)
         self.chk_dead.setChecked(True)
         self.chk_dead.setStyleSheet("padding: 4px 10px; font-size: 11px;")
         self.chk_dead.toggled.connect(lambda v: self._toggle_map_layer('dead', v))
-        tb_layout.addWidget(self.chk_dead)
+        filters.addWidget(self.chk_dead)
 
         # Dropdown Popup for POI & Building Categories
         self.btn_map_layers = QToolButton()
@@ -745,7 +750,9 @@ class MapTabMixin:
         wa.setDefaultWidget(panel)
         menu.addAction(wa)
         self.btn_map_layers.setMenu(menu)
-        tb_layout.addWidget(self.btn_map_layers)
+        filters.addWidget(self.btn_map_layers)
+        filters.addStretch()
+        filters.addWidget(self.lbl_map_status)
 
         tb_layout.addStretch()
 

@@ -90,8 +90,8 @@ class ModsTabMixin:
         self.mods_list.setAlternatingRowColors(True)
         self.mods_list.setStyleSheet("""
             QListWidget {
-                background-color: #212121;
-                alternate-background-color: #282828;
+                background-color: #0f1419;
+                alternate-background-color: #131b23;
                 color: #e0e0e0;
                 border: 1px solid #383838;
                 border-radius: 5px;
@@ -124,6 +124,7 @@ class ModsTabMixin:
             b.setMinimumHeight(30)
             b.setMaximumWidth(240)
             b.clicked.connect(slot)
+            row.addWidget(b)
         row.addStretch()
         self.mod_search_input = QLineEdit()
         self.mod_search_input.setPlaceholderText("🔍 " + tr('search_mods_ph'))
@@ -160,7 +161,7 @@ class ModsTabMixin:
         self.maps_order_list.setMaximumHeight(160)
         self.maps_order_list.setStyleSheet("""
             QListWidget {
-                background-color: #212121;
+                background-color: #0f1419;
                 color: #e0e0e0;
                 border: 1px solid #383838;
                 border-radius: 4px;
@@ -217,14 +218,21 @@ class ModsTabMixin:
 
         btn_preset_mods = QPushButton("🎁 " + ("Готовые наборы модов" if get_language() == 'ru' else "Mod Presets"))
         btn_preset_mods.setMinimumHeight(36)
-        btn_preset_mods.setStyleSheet("background-color: #2b5b7b; color: #ffffff; font-weight: bold; font-size: 13px;")
+        btn_preset_mods.setStyleSheet("background-color: #233449; color: #ffffff; font-weight: bold; font-size: 13px;")
         btn_preset_mods.setToolTip("Установить популярный готовый набор модов (Машины, Оружие, Интерфейс)" if get_language() == 'ru' else "Load curated mod packs")
         btn_preset_mods.clicked.connect(self.apply_mod_preset_action)
         iol.addWidget(btn_preset_mods)
         iol.addStretch()
 
         mid_row.addWidget(g2, 1)
-        layout.addLayout(mid_row)
+        tools = QWidget()
+        tools.setLayout(mid_row)
+        tools.hide()
+        toggle = QPushButton('Порядок карт и импорт' if get_language() == 'ru' else 'Map order and import')
+        toggle.setCheckable(True)
+        toggle.toggled.connect(tools.setVisible)
+        layout.addWidget(toggle)
+        layout.addWidget(tools)
 
         # ── Bottom Action Row ──
         row_save = QHBoxLayout()
@@ -233,7 +241,7 @@ class ModsTabMixin:
         btn_mod_sandbox = QPushButton(tr('btn_mod_options_quick'))
         btn_mod_sandbox.setMinimumHeight(34)
         btn_mod_sandbox.setMaximumWidth(280)
-        btn_mod_sandbox.setStyleSheet("background-color: #5b3a8c; color: #ffffff; font-weight: bold; padding: 6px 14px;")
+        btn_mod_sandbox.setStyleSheet("background-color: #233449; color: #ffffff; font-weight: bold; padding: 6px 14px;")
         btn_mod_sandbox.setToolTip("Перейти к детальным настройкам установленных модов в песочнице" if get_language() == 'ru' else "Open Mod Sandbox Options in Sandbox tab")
         btn_mod_sandbox.clicked.connect(self.open_mod_sandbox_tab)
         row_save.addWidget(btn_mod_sandbox)
@@ -241,7 +249,7 @@ class ModsTabMixin:
         btn_check_compat = QPushButton("🔍 " + ("Проверить актуальность" if get_language() == 'ru' else "Check Compatibility"))
         btn_check_compat.setMinimumHeight(34)
         btn_check_compat.setMaximumWidth(240)
-        btn_check_compat.setStyleSheet("background-color: #2e663e; color: #ffffff; font-weight: bold; padding: 6px 12px;")
+        btn_check_compat.setStyleSheet("background-color: #224139; color: #ffffff; font-weight: bold; padding: 6px 12px;")
         btn_check_compat.setToolTip("Проверить актуальность и совместимость всех модов в Steam Workshop" if get_language() == 'ru' else "Check all mods compatibility in Steam Workshop")
         btn_check_compat.clicked.connect(self.check_mods_compatibility_action)
         row_save.addWidget(btn_check_compat)
@@ -257,7 +265,7 @@ class ModsTabMixin:
         bs = QPushButton(tr('btn_save_mods'))
         bs.setMinimumHeight(34)
         bs.setMaximumWidth(240)
-        bs.setStyleSheet("background-color: #1e6b3b; color: #ffffff; font-weight: bold; padding: 6px 18px;")
+        bs.setStyleSheet("background-color: #096749; color: #ffffff; font-weight: bold; padding: 6px 18px;")
         bs.clicked.connect(self.save_mods)
         row_save.addWidget(bs)
 
@@ -910,7 +918,7 @@ class ModsTabMixin:
 
         btn_box = QHBoxLayout()
         btn_apply = QPushButton("🚀 " + ("Установить выбранный набор" if get_language() == 'ru' else "Install Selected Pack"))
-        btn_apply.setStyleSheet("background-color: #1e6b3b; color: #ffffff; font-weight: bold; padding: 8px 16px;")
+        btn_apply.setStyleSheet("background-color: #096749; color: #ffffff; font-weight: bold; padding: 8px 16px;")
         btn_apply.clicked.connect(dialog.accept)
 
         btn_cancel = QPushButton("Отмена" if get_language() == 'ru' else "Cancel")

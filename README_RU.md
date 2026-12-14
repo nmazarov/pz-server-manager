@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nmazarov/pz-server-manager/releases"><img src="https://img.shields.io/badge/Релиз-v1.3.6-success.svg?style=flat-square" alt="Версия v1.3.6"/></a>
+  <a href="https://github.com/nmazarov/pz-server-manager/releases"><img src="https://img.shields.io/badge/Превью-v2.0.0-success.svg?style=flat-square" alt="Версия v2.0.0"/></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.8+-3776AB.svg?logo=python&logoColor=white&style=flat-square" alt="Python 3.8+"/></a>
   <a href="https://pypi.org/project/PyQt5/"><img src="https://img.shields.io/badge/GUI-PyQt5-41CD52.svg?logo=qt&logoColor=white&style=flat-square" alt="PyQt5"/></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/Web-FastAPI-009688.svg?logo=fastapi&logoColor=white&style=flat-square" alt="FastAPI"/></a>
@@ -29,19 +29,21 @@
 
 ## 📸 Скриншоты интерфейса
 
+[Web 2.0](assets/screenshots/v2/web.png) · [SteamCMD](assets/screenshots/v2/install.png)
+
 | 🎮 Панель управления и живая консоль | 🗺️ Интерактивная карта и радар игроков |
 |:---:|:---:|
-| <a href="assets/screenshots/01_dashboard.png"><img src="assets/screenshots/01_dashboard.png" width="460" alt="Панель управления и консоль"/></a> | <a href="assets/screenshots/05_interactive_map.png"><img src="assets/screenshots/05_interactive_map.png" width="460" alt="Интерактивная карта и радар"/></a> |
+| <a href="assets/screenshots/v2/dashboard.png"><img src="assets/screenshots/v2/dashboard.png" width="460" alt="Панель управления и консоль"/></a> | <a href="assets/screenshots/v2/map.png"><img src="assets/screenshots/v2/map.png" width="460" alt="Интерактивная карта и радар"/></a> |
 | *Управление жизненным циклом сервера, интерактивный терминал, быстрые команды и список игроков* | *Высокопроизводительная онлайн-карта округа Нокс, база из 506 POI, инспектор зданий и радар выживших* |
 
 | 🎲 Настройки песочницы (Sandbox) | 🧩 Мастер модов Steam Workshop |
 |:---:|:---:|
-| <a href="assets/screenshots/03_sandbox_vars.png"><img src="assets/screenshots/03_sandbox_vars.png" width="460" alt="Настройки песочницы"/></a> | <a href="assets/screenshots/04_mods_manager.png"><img src="assets/screenshots/04_mods_manager.png" width="460" alt="Мастер модов"/></a> |
+| <a href="assets/screenshots/v2/sandbox.png"><img src="assets/screenshots/v2/sandbox.png" width="460" alt="Настройки песочницы"/></a> | <a href="assets/screenshots/v2/mods.png"><img src="assets/screenshots/v2/mods.png" width="460" alt="Мастер модов"/></a> |
 | *100% параметров SandboxVars: физика транспорта, лимиты скорости и сохранение своих пресетов* | *Проверка совместимости Build 41 / Build 42, импорт коллекций Workshop и порядок загрузки карт* |
 
 | ⚙️ Полная конфигурация сервера (INI) |
 |:---:|
-| <a href="assets/screenshots/02_server_settings.png"><img src="assets/screenshots/02_server_settings.png" width="460" alt="Конфигурация сервера INI"/></a> |
+| <a href="assets/screenshots/v2/settings.png"><img src="assets/screenshots/v2/settings.png" width="460" alt="Конфигурация сервера INI"/></a> |
 | *Сетевые порты (UDP, Steam, RCON), правила убежищ, безопасность, потеря лута и параметры геймплея* |
 
 ---
@@ -150,21 +152,21 @@ run-web.bat
 ### 🖥️ Выделенный Linux VPS / VDS Сервер (Headless Web Panel)
 Специальный серверный режим для VPS без монитора и без графического интерфейса.
 
-#### Автоматическая установка через скрипт `setup_vps.sh` (в 1 команду):
+#### PZ Manager 2.0 · меню VPS
+
+На Linux x86_64 с systemd загрузите файл PZ-Manager-2.0-VPS.sh и запустите его из домашней папки. Для первой установки рекомендуется обычный пользователь с sudo.
+
 ```bash
-git clone https://github.com/nmazarov/pz-server-manager.git
-cd pz-server-manager
-chmod +x setup_vps.sh
-sudo ./setup_vps.sh
+bash PZ-Manager-2.0-VPS.sh
 ```
 
-**Что делает скрипт автоматически:**
-1. Устанавливает Java 17 JRE, 32-битные библиотеки SteamCMD (`lib32gcc-s1`) и Python 3.
-2. Создает изолированное виртуальное окружение и устанавливает зависимости FastAPI & Uvicorn.
-3. Запрашивает или генерирует пароль администратора для веб-панели.
-4. Открывает необходимые порты в фаерволе `ufw`.
-5. Создает и активирует фоновую службу **systemd** (`pz-web-manager.service`) с автозапуском при перезагрузке сервера.
-6. Выводит в терминал готовую ссылку: `http://<IP-вашего-VPS>:8080`.
+Если исходники уже распакованы, в папке проекта выполните `bash setup_vps.sh`. Для повторного входа в меню подойдёт также `./run-web.sh` в терминале Linux.
+
+1. Выберите **1** для установки панели. Установщик скачает зависимости Python и SteamCMD, настроит окружение, пароль и службу pz-web-manager.service. Для генерации пароля нажмите Enter и сохраните показанный пароль. Установка под root на чистом VPS создаёт отдельного пользователя pzmanager и копию проекта в его домашней папке. Повторная установка не заменяет существующую службу.
+2. Оставьте порт 8080 и локальный режим. На своём компьютере выполните выведенную команду SSH, например `ssh -N -L 8080:127.0.0.1:8080 user@IP_VPS`. Пока соединение открыто, панель доступна по адресу http://127.0.0.1:8080. Для публичного доступа рекомендуется HTTPS через обратный прокси. Прямой HTTP на всех интерфейсах включается вручную и не шифрует пароль.
+3. Для установки самой игры выберите **10**, введите пароль панели, выберите ветку Steam и подтвердите загрузку. Затем **11** запускает сервер с выбранным миром и объёмом памяти. Альтернативный путь доступен в веб-разделе «Установка». При необходимости завершите первую настройку в консоли игры.
+4. **12** останавливает игру, **13** перезапускает её. Перед остановкой, перезапуском панели или сменой пароля сначала остановите игру. Автозапуск systemd относится к панели. **5** показывает службу, **6** журнал, **7** меняет пароль. Пункт **9** добавляет стандартные игровые порты в UFW только после подтверждения. Правила провайдера VPS настраиваются отдельно.
+5. Для старого режима прямого запуска используйте `./run-web.sh --foreground --host 127.0.0.1 --port 8080`. Установка в systemd при этом не требуется. Для сценариев доступны `bash setup_vps.sh status`, `start`, `stop`, `restart`, `logs`. В Arch для SteamCMD требуется multilib.
 
 #### Управление службой на Linux VPS:
 ```bash

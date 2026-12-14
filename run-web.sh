@@ -1,12 +1,10 @@
-#!/bin/bash
-# ============================================================
-# Project Zomboid Server Manager - Web Dashboard (Linux VPS)
-# ============================================================
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
-
-if [ -f "$SCRIPT_DIR/venv/bin/activate" ]; then
-    source "$SCRIPT_DIR/venv/bin/activate"
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+if [[ $# == 0 && -t 0 && $(uname) == Linux ]]; then
+    exec bash scripts/setup_vps.sh
 fi
-
-python3 "$SCRIPT_DIR/web_main.py" --host 0.0.0.0 --port 8080 "$@"
+[[ ${1:-} != --foreground ]] || shift
+python=python3
+[[ ! -x venv/bin/python3 ]] || python=venv/bin/python3
+exec "$python" web_main.py "$@"

@@ -66,7 +66,7 @@ def setup_paths(custom_server_dir: str = None) -> dict:
 def main():
     parser = argparse.ArgumentParser(description="PZ Server Manager - VPS Web Dashboard")
     parser.add_argument("--host", default="0.0.0.0", help="Host to bind (default: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=8080, help="Port to bind (default: 8080)")
+    parser.add_argument("--port", type=int, default=None, help="Port to bind (default: 8080)")
     parser.add_argument("--password", default=None, help="Set admin password")
     parser.add_argument("--server-dir", default=None, help="Custom server directory path")
 
@@ -76,7 +76,7 @@ def main():
     from core.config_manager import AppPreferences
     prefs = AppPreferences.load(paths)
     saved_port = int(prefs.get('web_port', 0))
-    port = saved_port if (args.port == 8080 and saved_port > 0) else args.port
+    port = args.port if args.port is not None else (saved_port or 8080)
 
     auth_mgr = AuthManager(default_password=args.password)
     if args.password:

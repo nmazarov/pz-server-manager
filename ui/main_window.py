@@ -17,7 +17,8 @@ from PyQt5.QtWidgets import (
     QSystemTrayIcon, QMenu, QAction, QAbstractSpinBox
 )
 from PyQt5.QtCore import QTimer, Qt
-from PyQt5.QtGui import QPixmap
+from PyQt5.QtWidgets import QScrollArea
+from ui.dashboard import sidebar
 
 from core.translations import tr, set_language, get_language
 from core.config_manager import ConfigManager, AppPreferences
@@ -105,8 +106,9 @@ class MainWindow(
 
     def init_ui(self):
         self.setWindowTitle(tr('app_title'))
-        self.setMinimumSize(950, 720)
-        self.resize(1050, 780)
+        area = QApplication.primaryScreen().availableGeometry()
+        self.setMinimumSize(min(880, area.width()), min(580, area.height()-45))
+        self.resize(min(1440, area.width()-24), min(920, area.height()-62))
 
         # Set Zombie Application Icon
         zombie_icon = create_zombie_app_icon()
@@ -117,7 +119,10 @@ class MainWindow(
 
         central = QWidget()
         self.setCentralWidget(central)
-        main_layout = QVBoxLayout(central)
+        shell = QHBoxLayout(central)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        main_layout = QVBoxLayout()
         main_layout.setContentsMargins(10, 10, 10, 10)
 
         # Top Header Banner with Zombie Logo
@@ -126,48 +131,18 @@ class MainWindow(
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(12, 6, 12, 6)
 
-        logo_lbl = QLabel()
-        base_dirs = []
-        if getattr(sys, 'frozen', False):
-            if hasattr(sys, '_MEIPASS'):
-                base_dirs.append(Path(sys._MEIPASS))
-            base_dirs.append(Path(sys.executable).parent)
-        base_dirs.append(Path(__file__).resolve().parent.parent)
-        base_dirs.append(Path(__file__).resolve().parent)
-
-        icon_path = None
-        for b in base_dirs:
-            p1 = b / "assets" / "icon.png"
-            if p1.exists():
-                icon_path = p1
-                break
-            p2 = b / "icon.png"
-            if p2.exists():
-                icon_path = p2
-                break
-
-        if icon_path and icon_path.exists():
-            pix = QPixmap(str(icon_path)).scaled(34, 34, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            logo_lbl.setPixmap(pix)
-            logo_lbl.setStyleSheet("border-radius: 6px;")
-        else:
-            logo_lbl.setText("🧟")
-            logo_lbl.setStyleSheet("font-size: 24px;")
-
-        title_lbl = QLabel("Project Zomboid Server Manager")
-        title_lbl.setStyleSheet("font-size: 15px; font-weight: bold; color: #40ff40; margin-left: 6px;")
-
-        header_layout.addWidget(logo_lbl)
+        title_lbl = QLabel()
+        title_lbl.setObjectName('page_heading')
         header_layout.addWidget(title_lbl)
         header_layout.addStretch()
 
-        fw_btn = QPushButton("🔓 " + ("Открыть порты" if get_language() == 'ru' else "Open Firewall Ports"))
+        fw_btn = QPushButton(" " + ("Открыть порты" if get_language() == 'ru' else "Open Firewall Ports"))
         fw_btn.setObjectName("header_btn_ports")
         fw_btn.setCursor(Qt.PointingHandCursor)
         fw_btn.clicked.connect(self.open_firewall_ports_action)
         header_layout.addWidget(fw_btn)
 
-        share_btn = QPushButton("📋 " + ("Поделиться с друзьями" if get_language() == 'ru' else "Share with Friends"))
+        share_btn = QPushButton(" " + ("Поделиться" if get_language() == 'ru' else "Share"))
         share_btn.setObjectName("header_btn_share")
         share_btn.setCursor(Qt.PointingHandCursor)
         share_btn.setToolTip(
@@ -185,7 +160,7 @@ class MainWindow(
         self.backup_btn.clicked.connect(self.open_backup_manager)
         header_layout.addWidget(self.backup_btn)
 
-        self.web_btn = QPushButton("🌐 " + ("Веб-панель" if get_language() == 'ru' else "Web Dashboard"))
+        self.web_btn = QPushButton(" " + ("Веб-панель" if get_language() == 'ru' else "Web Dashboard"))
         self.web_btn.setObjectName("header_btn_web")
         self.web_btn.setCursor(Qt.PointingHandCursor)
         self.web_btn.setToolTip(tr('web_dashboard_tooltip'))
@@ -208,7 +183,13 @@ class MainWindow(
 
         self.tabs = QTabWidget()
         self.tabs.currentChanged.connect(self._animate_tab_transition)
-        main_layout.addWidget(self.tabs)
+        self.tabs.tabBar().hide()
+        self.tabs.setObjectName('pages')
+        viewport = QScrollArea()
+        viewport.setFrameShape(QFrame.NoFrame)
+        viewport.setWidgetResizable(True)
+        viewport.setWidget(self.tabs)
+        main_layout.addWidget(viewport, 1)
 
         self.create_server_tab()
         self.create_settings_tab()
@@ -216,6 +197,10 @@ class MainWindow(
         self.create_mods_tab()
         self.create_install_tab()
         self.create_map_tab()
+        shell.addWidget(sidebar(self, title_lbl))
+        shell.addLayout(main_layout, 1)
+        self.backup_btn.setText('Копии настроек' if get_language() == 'ru' else 'Config backups')
+        self.update_server_metrics()
 
         self.update_target_server_build()
         self.update_status()
