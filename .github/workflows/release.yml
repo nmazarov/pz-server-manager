@@ -1,0 +1,78 @@
+name: PZ Manager release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v2.0.0'))
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - run: python -m pip install -r requirements.txt -r requirements-web.txt "pyinstaller>=6.10,<7"
+      - run: python -m PyInstaller --clean --noconfirm scripts/pz_server_manager.spec
+      - name: Start frozen application and check Qt and web assets
+        shell: pwsh
+        run: |
+          $exe = "dist/PZ-Manager-2.0-Windows-x64.exe"
+          Move-Item 'dist/PZ Server Manager.exe' $exe
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $proc = Start-Process -FilePath (Resolve-Path $exe).Path -ArgumentList '--self-check' -PassThru
+          if (!$proc.WaitForExit(90000)) { $proc.Kill(); throw "Timed out" }
+          if ($proc.ExitCode -ne 0) { throw "Startup failed: $($proc.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+          if-no-files-found: error
+  linux:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v2.0.0'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install PyQt5 pytest httpx -r requirements-web.txt
+      - run: python -m pytest -q
+      - run: |
+          node --check web/static/app.js
+          node --check web/static/map.js
+          bash -n scripts/setup_vps.sh
+          python scripts/build_vps_bundle.py
+          printf '0\n' | HOME="$(mktemp -d)" bash dist/PZ-Manager-2.0-VPS.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.sh
+          if-no-files-found: error
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish versioned binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.exe *.sh > SHA256SUMS.txt
+          gh release create v2.0.0 *.exe *.sh SHA256SUMS.txt --target "$GITHUB_SHA" --title "PZ Manager 2.0.0" --notes-file ../RELEASE.md --latest

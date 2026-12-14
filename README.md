@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nmazarov/pz-server-manager/releases"><img src="https://img.shields.io/badge/Preview-v2.0.0-success.svg?style=flat-square" alt="Version v2.0.0"/></a>
+  <a href="https://github.com/nmazarov/pz-server-manager/releases"><img src="https://img.shields.io/badge/Release-v2.0.0-success.svg?style=flat-square" alt="Version v2.0.0"/></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.8+-3776AB.svg?logo=python&logoColor=white&style=flat-square" alt="Python 3.8+"/></a>
   <a href="https://pypi.org/project/PyQt5/"><img src="https://img.shields.io/badge/GUI-PyQt5-41CD52.svg?logo=qt&logoColor=white&style=flat-square" alt="PyQt5"/></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/Web-FastAPI-009688.svg?logo=fastapi&logoColor=white&style=flat-square" alt="FastAPI"/></a>
@@ -110,7 +110,7 @@ Organized into 6 clean sub-tabs matching the in-game Project Zomboid menu:
 ## 🚀 Quick Start Guide
 
 ### 🪟 Windows (Recommended: Standalone Executable)
-1. Download [`PZ Server Manager.exe`](PZ%20Server%20Manager.exe) or run the installer [`PZ_Server_Manager_Setup.exe`](PZ_Server_Manager_Setup.exe).
+1. Download [PZ Manager 2.0 · Windows x64](https://github.com/nmazarov/pz-server-manager/releases/download/v2.0.0/PZ-Manager-2.0-Windows-x64.exe).
 2. Launch the application. All dependencies and Python runtime are self-contained.
 
 #### Running from source on Windows:
@@ -154,7 +154,11 @@ Designed specifically for remote VPS hosting without graphical desktop environme
 
 #### PZ Manager 2.0 · VPS menu
 
-On x86_64 Linux with systemd, run `bash PZ-Manager-2.0-VPS.sh` from your home directory or `bash setup_vps.sh` in an extracted source tree. Use a regular account with sudo. On a fresh root setup the script creates a separate pzmanager account. Existing service units are left intact.
+Run over SSH on Linux x86_64 with systemd, Bash, curl and sudo or root access.
+
+```bash
+curl -fL https://github.com/nmazarov/pz-server-manager/releases/download/v2.0.0/PZ-Manager-2.0-VPS.sh -o "$HOME/PZ-Manager-2.0-VPS.sh" && bash "$HOME/PZ-Manager-2.0-VPS.sh"
+```
 
 Choose **1** to install the panel. Press Enter to generate a password and store it. The default local listener works with an SSH tunnel such as `ssh -N -L 8080:127.0.0.1:8080 user@VPS_IP`. Visit http://127.0.0.1:8080 while connected. Exposing raw HTTP sends credentials unencrypted. Use a TLS reverse proxy for public access.
 

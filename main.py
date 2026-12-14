@@ -17,6 +17,7 @@ from pathlib import Path
 # Headless web mode bypass - runs without requiring PyQt5
 if any(arg in sys.argv for arg in ["--web", "--web-only", "web_main.py"]):
     import web_main
+    sys.argv[1:] = [arg for arg in sys.argv[1:] if arg not in ("--web", "--web-only", "web_main.py")]
     web_main.main()
     sys.exit(0)
 
@@ -294,6 +295,13 @@ def main():
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
 
     app = QApplication(sys.argv)
+    if '--self-check' in sys.argv:
+        from web.server import STATIC_DIR
+        from ui.dashboard import Banner
+        if (Banner().image.isNull() or not load_theme_stylesheet()
+                or not (STATIC_DIR / "index.html").is_file()):
+            sys.exit(2)
+        return
     app.setApplicationName("PZ Server Manager")
     app.setOrganizationName("PZServerManager")
 

@@ -36,7 +36,8 @@ call venv\Scripts\activate.bat
 
 REM Install dependencies
 echo [3/5] Installing dependencies...
-pip install -r requirements.txt --quiet
+pip install -r requirements.txt -r requirements-web.txt --quiet
+if errorlevel 1 exit /b 1
 pip install pyinstaller --quiet
 
 REM Build executable with PyInstaller

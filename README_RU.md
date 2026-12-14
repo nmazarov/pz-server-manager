@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nmazarov/pz-server-manager/releases"><img src="https://img.shields.io/badge/Превью-v2.0.0-success.svg?style=flat-square" alt="Версия v2.0.0"/></a>
+  <a href="https://github.com/nmazarov/pz-server-manager/releases"><img src="https://img.shields.io/badge/Релиз-v2.0.0-success.svg?style=flat-square" alt="Версия v2.0.0"/></a>
   <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.8+-3776AB.svg?logo=python&logoColor=white&style=flat-square" alt="Python 3.8+"/></a>
   <a href="https://pypi.org/project/PyQt5/"><img src="https://img.shields.io/badge/GUI-PyQt5-41CD52.svg?logo=qt&logoColor=white&style=flat-square" alt="PyQt5"/></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/Web-FastAPI-009688.svg?logo=fastapi&logoColor=white&style=flat-square" alt="FastAPI"/></a>
@@ -110,7 +110,7 @@
 ## 🚀 Инструкция по установке и запуску
 
 ### 🪟 Windows (Готовый EXE)
-1. Скачайте [`PZ Server Manager.exe`](PZ%20Server%20Manager.exe) или запустите инсталлятор [`PZ_Server_Manager_Setup.exe`](PZ_Server_Manager_Setup.exe).
+1. Скачайте [PZ Manager 2.0 · Windows x64](https://github.com/nmazarov/pz-server-manager/releases/download/v2.0.0/PZ-Manager-2.0-Windows-x64.exe).
 2. Запустите файл — все библиотеки и зависимости Python уже упакованы внутрь.
 
 #### Запуск из исходного кода на Windows:
@@ -154,10 +154,10 @@ run-web.bat
 
 #### PZ Manager 2.0 · меню VPS
 
-На Linux x86_64 с systemd загрузите файл PZ-Manager-2.0-VPS.sh и запустите его из домашней папки. Для первой установки рекомендуется обычный пользователь с sudo.
+Linux x86_64 с systemd, Bash и curl. Выполните по SSH от пользователя с sudo или root.
 
 ```bash
-bash PZ-Manager-2.0-VPS.sh
+curl -fL https://github.com/nmazarov/pz-server-manager/releases/download/v2.0.0/PZ-Manager-2.0-VPS.sh -o "$HOME/PZ-Manager-2.0-VPS.sh" && bash "$HOME/PZ-Manager-2.0-VPS.sh"
 ```
 
 Если исходники уже распакованы, в папке проекта выполните `bash setup_vps.sh`. Для повторного входа в меню подойдёт также `./run-web.sh` в терминале Linux.
