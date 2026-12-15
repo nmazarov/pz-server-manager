@@ -4,7 +4,7 @@
 ; =====================================================================
 
 #define MyAppName "Project Zomboid Server Manager"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.0.1"
 #define MyAppPublisher "PZ Server Manager Team"
 #define MyAppURL "https://github.com/nmazarov/pz-server-manager"
 #define MyAppExeName "PZ Server Manager.exe"

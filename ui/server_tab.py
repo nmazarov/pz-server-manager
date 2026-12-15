@@ -26,6 +26,7 @@ from core.server_process import check_ports_in_use
 from core.config_manager import AppPreferences
 from core.network_helper import NetworkHelper
 from core.dashboard import snapshot
+from core.operations import synchronized
 from ui.dashboard import Banner, add_metrics
 
 START_BTN_STYLE = """
@@ -213,7 +214,7 @@ class ServerTabMixin:
         self.server_name_input.setAccessibleName(tr('lbl_server_name'))
         self.server_name_input.setToolTip(tr('lbl_server_name'))
         self.server_name_input.setPlaceholderText("e.g. servertest")
-        self.server_name_input.textChanged.connect(self.on_server_name_changed)
+        self.server_name_input.editingFinished.connect(lambda: self.on_server_name_changed(self.server_name_input.text()))
         row_top.addWidget(self.server_name_input)
 
         ram_lbl = QLabel(" " + ("Выделение ОЗУ (RAM):" if get_language() == 'ru' else "Server RAM:"))
@@ -466,8 +467,23 @@ class ServerTabMixin:
             self.watchdog.auto_restart_on_crash = bool(checked)
         AppPreferences.save(self.paths, {'watchdog_enabled': bool(checked)})
 
+    @synchronized
     def on_server_name_changed(self, text: str):
         name = text.strip() or 'servertest'
+        previous = self.config_manager._server_name
+        if name == previous:
+            return
+        if self.server_process.is_running() or name in ('.','..') or any(c in name for c in '/\\:\0'):
+            self.server_name_input.setText(previous)
+            return
+        message = (f"Открыть мир {name}? Несохранённые настройки будут сброшены."
+                   if get_language() == 'ru' else f"Open {name}? Unsaved settings will be discarded.")
+        if QMessageBox.question(self, tr('confirm'), message, QMessageBox.Yes | QMessageBox.No,
+                                QMessageBox.No) != QMessageBox.Yes:
+            self.server_name_input.setText(previous)
+            return
+        self.server_process._server_name = name
+        self.map_manager.server_name = name
         AppPreferences.save(self.paths, {'last_server_name': name})
         if hasattr(self, 'config_manager'):
             self.config_manager.set_server_name(name)
@@ -477,6 +493,7 @@ class ServerTabMixin:
             self.backup_manager.set_server_name(name)
         if hasattr(self, 'player_manager'):
             self.player_manager.set_server_name(name)
+        self.load_settings()
 
     def on_server_process_exited(self, exit_code: int):
         """Called when server process terminates; triggers watchdog auto-restart if unexpected."""
@@ -634,6 +651,7 @@ class ServerTabMixin:
         install = 'Установить сервер →' if get_language() == 'ru' else 'Install server →'
         self.start_btn.setText('▶ ' + tr('btn_start_server') if self.server_installed else install)
 
+    @synchronized
     def start_server(self):
         if not self.server_installed:
             self.show_install_tab()
@@ -651,26 +669,10 @@ class ServerTabMixin:
             if in_use:
                 running_pid = self.server_process.detect_and_attach_running_server()
                 if running_pid:
-                    res = QMessageBox.question(
-                        self,
-                        tr('app_title'),
-                        ("Сервер Project Zomboid уже запущен (PID: %s)!\n\n"
-                         "Вы хотите остановить старый процесс и перезапустить сервер заново?" % running_pid)
-                        if get_language() == 'ru' else
-                        ("Project Zomboid server is already running (PID: %s)!\n\n"
-                         "Do you want to stop the existing process and restart fresh?" % running_pid),
-                        QMessageBox.Yes | QMessageBox.No,
-                        QMessageBox.Yes
-                    )
-                    if res == QMessageBox.Yes:
-                        self.append_console_output("⏹ " + ("Остановка предыдущего процесса сервера..." if get_language() == 'ru' else "Stopping previous server process..."))
-                        self.server_process.stop()
-                        self.on_server_stopped()
-                        QTimer.singleShot(1500, self.start_server)
-                        return
-                    else:
-                        self.on_server_ready()
-                        return
+                    QMessageBox.warning(self, tr('warning'), f"PID {running_pid} · " +
+                        ("Остановите сервер через его исходную консоль." if get_language() == 'ru'
+                         else "Stop the existing server from its original console."))
+                    return
                 else:
                     res = QMessageBox.warning(
                         self,
@@ -696,20 +698,14 @@ class ServerTabMixin:
             'auto_backup': auto_bkp
         })
 
-        # Auto-backup before start if enabled
         if auto_bkp:
             try:
-                from core.backup_manager import BackupManager
-                bm = BackupManager(self.paths, server_name=name)
-                save_dir = self.paths['zomboid_dir'] / 'Saves' / 'Multiplayer' / name
-                cfg_file = self.paths['zomboid_dir'] / 'Server' / f"{name}.ini"
-                if save_dir.exists() or cfg_file.exists():
-                    self.append_console_output("📦 " + ("Создание авто-бэкапа мира перед запуском..." if get_language() == 'ru' else "Creating pre-launch auto-backup..."))
-                    b_path = bm.create_backup(tag="launch")
-                    self.append_console_output(f"✅ " + (f"Бэкап сохранен: {Path(b_path).name}" if get_language() == 'ru' else f"Backup saved: {Path(b_path).name}"))
-            except Exception as e:
-                logger.error(f"Pre-launch backup error: {e}")
-                self.append_console_error(f"⚠️ Pre-launch backup warning: {e}")
+                path = self.backup_manager.create_backup(tag="launch", automatic=True)
+                self.append_console_output(f"Backup: {path}")
+            except Exception as exc:
+                self.append_console_error(f"Backup failed: {exc}")
+                QMessageBox.critical(self, tr('error'), str(exc))
+                return
 
         if hasattr(self, 'watchdog'):
             self.watchdog.on_server_starting()
@@ -728,30 +724,31 @@ class ServerTabMixin:
             self.watchdog.on_server_manual_stop(name)
         self.append_console_output("⏹ " + tr('stopping_server'))
         try:
-            self.server_process.stop()
+            if not self.server_process.stop():
+                self.append_console_error("Остановка не подтверждена. Проверьте исходную консоль.")
         except Exception as e:
             self.append_console_error(f"Failed to stop: {e}")
-        finally:
-            self.on_server_stopped()
 
+    @synchronized
     def restart_server(self):
-        name = self.server_name_input.text().strip() or 'servertest'
-        ram_data = self.server_ram_combo.currentData() if hasattr(self, 'server_ram_combo') else 6
-        ram_gb = int(ram_data) if ram_data else 6
-        self.on_server_launching()
-        self.append_console_output(f"🔄 {tr('restarting_server')} '{name}' (RAM: {ram_gb} GB)...")
-        try:
-            self.server_process.restart(name, ram_gb=ram_gb)
-        except Exception as e:
-            self.append_console_error(f"Failed to restart: {e}")
-            self.on_server_stopped()
+        if self.server_process.stop():
+            self.start_server()
+        else:
+            self.append_console_error("Остановка не подтверждена. Перезапуск отменён.")
+
+    def _send_checked(self, cmd):
+        if self.server_process.send_command(cmd):
+            return True
+        self.append_console_error("Команда не отправлена" if get_language() == "ru" else "Command not sent")
+        return False
 
     def send_console_command(self):
         cmd = self.cmd_input.text().strip()
         if not cmd:
             return
+        if not self._send_checked(cmd):
+            return
         self.append_console_output(f"> {cmd}")
-        self.server_process.send_command(cmd)
         self.cmd_input.clear()
 
     def send_command(self):
@@ -772,9 +769,9 @@ class ServerTabMixin:
         if hasattr(self, 'start_btn'):
             self.start_btn.setEnabled(False)
         if hasattr(self, 'stop_btn'):
-            self.stop_btn.setEnabled(True)
+            self.stop_btn.setEnabled(not self.server_process.monitor_only)
         if hasattr(self, 'restart_btn'):
-            self.restart_btn.setEnabled(True)
+            self.restart_btn.setEnabled(not self.server_process.monitor_only)
         if hasattr(self, '_launch_anim_timer'):
             self._launch_anim_frame = 0
             self._launch_anim_timer.start(350)
@@ -794,9 +791,9 @@ class ServerTabMixin:
             self.start_btn.setText("▶ " + tr('btn_start_server'))
             self.start_btn.setEnabled(False)
         if hasattr(self, 'stop_btn'):
-            self.stop_btn.setEnabled(True)
+            self.stop_btn.setEnabled(not self.server_process.monitor_only)
         if hasattr(self, 'restart_btn'):
-            self.restart_btn.setEnabled(True)
+            self.restart_btn.setEnabled(not self.server_process.monitor_only)
         if hasattr(self, 'status_indicator'):
             if hasattr(self.status_indicator, 'set_state'):
                 self.status_indicator.set_state("running")
@@ -804,6 +801,8 @@ class ServerTabMixin:
                 self.status_indicator.setText("🟢")
         if hasattr(self, 'status_label'):
             self.status_label.setText(tr('server_ready'))
+            if self.server_process.monitor_only:
+                self.status_label.setText('Только наблюдение' if get_language() == 'ru' else 'Monitoring only')
             self.status_label.setStyleSheet("font-size: 14px; font-weight: bold; color: #38ef7d;")
         self._server_is_ready = True
         self.update_connection_info('ready')
@@ -1042,7 +1041,8 @@ class ServerTabMixin:
             )
             return
 
-        self.server_process.send_command(cmd)
+        if not self._send_checked(cmd):
+            return
         self.append_console_output(f"> [⚡ Quick Action]: {cmd}")
 
     def toggle_rain_action(self):
@@ -1057,7 +1057,9 @@ class ServerTabMixin:
 
         self._is_raining = not getattr(self, '_is_raining', False)
         cmd = "startrain" if self._is_raining else "stoprain"
-        self.server_process.send_command(cmd)
+        if not self._send_checked(cmd):
+            self._is_raining = not self._is_raining
+            return
         status_text = ("Дождь включен (startrain)" if self._is_raining else "Дождь остановлен (stoprain)") if get_language() == 'ru' else ("Rain started (startrain)" if self._is_raining else "Rain stopped (stoprain)")
         self.append_console_output(f"> [🌧️ Weather]: {status_text}")
 
@@ -1076,7 +1078,8 @@ class ServerTabMixin:
         text, ok = QInputDialog.getText(self, title, label, QLineEdit.Normal)
         if ok and text.strip():
             clean_msg = text.strip().replace('"', "'")
-            self.server_process.send_command(f'servermsg "{clean_msg}"')
+            if not self._send_checked(f'servermsg "{clean_msg}"'):
+                return
             self.append_console_output(f'> [📢 Announcement]: servermsg "{clean_msg}"')
 
     def update_server_metrics(self):

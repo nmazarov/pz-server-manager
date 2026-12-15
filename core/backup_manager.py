@@ -6,6 +6,10 @@ Provides archive backups, scheduled auto-backups, restore functionality, and sof
 """
 
 import os
+import tempfile
+import json
+from uuid import uuid4
+from .operations import synchronized
 import shutil
 import zipfile
 import logging
@@ -42,6 +46,7 @@ class BackupManager(QObject):
         self._auto_timer = QTimer(self)
         self._auto_timer.timeout.connect(self._on_auto_timer)
 
+    @synchronized
     def set_server_name(self, name: str):
         self.server_name = name
 
@@ -59,53 +64,65 @@ class BackupManager(QObject):
 
     def _on_auto_timer(self):
         try:
-            zip_path = self.create_backup(tag="auto")
+            zip_path = self.create_backup(tag="auto", automatic=True)
             logger.info(f"Auto-backup completed: {zip_path}")
         except Exception as e:
             logger.error(f"Auto-backup failed: {e}")
 
     # ================= Backup Operations =================
-    def create_backup(self, tag: str = "manual") -> str:
-        """Create a complete ZIP backup of server save, database, and configurations."""
-        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        filename = f"{self.server_name}_{tag}_{timestamp}.zip"
-        if Path(filename).name != filename or "/" in filename or "\\" in filename:
-            raise ValueError("Invalid backup name")
-        zip_path = self.backup_dir / filename
+    def _targets(self):
+        name = self.server_name
+        if not name or name in ('.', '..') or any(c in name for c in '/\\:\0'):
+            raise ValueError("Invalid world name")
+        entries = [Path("Server") / (name + suffix) for suffix in
+                   (".ini", "_SandboxVars.lua", "_spawnpoints.lua", "_spawnregions.lua", "_zombies.ini")]
+        entries.extend(Path("db") / (name + suffix) for suffix in (".db", ".db-wal", ".db-shm", ".db-journal"))
+        entries.append(Path("Saves/Multiplayer") / name)
+        for rel in entries:
+            target = self.zomboid_dir / rel
+            if target.resolve() != self.zomboid_dir.resolve() / rel:
+                raise ValueError("Linked world paths are unsupported")
+        return entries
 
-        save_folder = self.zomboid_dir / 'Saves' / 'Multiplayer' / self.server_name
-        db_file = self.zomboid_dir / 'db' / f"{self.server_name}.db"
-        server_config_dir = self.zomboid_dir / 'Server'
-
+    @synchronized
+    def create_backup(self, tag: str = "manual", *, automatic=False) -> str:
+        targets = self._targets()
+        name = self.server_name
+        if any(c in tag for c in '/\\:\0'):
+            raise ValueError("Invalid backup tag")
+        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        archive = self.backup_dir / f"{name}_{tag}_{stamp}_{uuid4().hex}.zip"
+        temp = archive.with_suffix(".partial")
+        world = self.zomboid_dir / targets[-1]
         try:
-            with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-                # 1. Config files
-                if server_config_dir.exists():
-                    for cfg_file in server_config_dir.glob(f"{self.server_name}*"):
-                        if cfg_file.is_file():
-                            zf.write(cfg_file, arcname=f"Server/{cfg_file.name}")
-
-                # 2. Database file
-                if db_file.exists():
-                    zf.write(db_file, arcname=f"db/{db_file.name}")
-
-                # 3. Save world folder
-                if save_folder.exists():
-                    for root, _, files in os.walk(save_folder):
-                        for f in files:
-                            full_p = Path(root) / f
-                            rel_p = full_p.relative_to(save_folder)
-                            zf.write(full_p, arcname=f"Saves/{self.server_name}/{rel_p}")
-
-            self._rotate_backups()
-            self.backup_created.emit(str(zip_path))
-            return str(zip_path)
-
-        except Exception as e:
-            err = f"Failed to create backup: {e}"
-            logger.error(err)
-            self.error_occurred.emit(err)
+            with zipfile.ZipFile(temp, "x", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+                z.comment = json.dumps(dict(format=1, world=name, automatic=automatic,
+                                            has_world=world.is_dir())).encode()
+                for rel in targets[:-1]:
+                    src = self.zomboid_dir / rel
+                    if src.is_file():
+                        z.write(src, rel.as_posix())
+                if world.is_dir():
+                    def fail(error):
+                        raise error
+                    for root, dirs, files in os.walk(world, onerror=fail):
+                        if any((Path(root)/f).is_symlink() for f in dirs + files):
+                            raise ValueError("Linked world files are unsupported")
+                        for file in files:
+                            src = Path(root) / file
+                            z.write(src, f"Saves/{name}/{src.relative_to(world).as_posix()}")
+            with zipfile.ZipFile(temp) as z:
+                if z.testzip() is not None:
+                    raise ValueError("Backup verification failed")
+            temp.replace(archive)
+        except Exception as exc:
+            temp.unlink(missing_ok=True)
+            self.error_occurred.emit(str(exc))
             raise
+        if automatic:
+            self._rotate_backups()
+        self.backup_created.emit(str(archive))
+        return str(archive)
 
     def list_backups(self) -> List[Dict]:
         """List all available backup archives with size and modification date."""
@@ -126,56 +143,100 @@ class BackupManager(QObject):
         return backups
 
     def _rotate_backups(self):
-        """Delete oldest backups beyond max_backups_to_keep."""
-        all_b = self.list_backups()
-        if len(all_b) > self.max_backups_to_keep:
-            for b in all_b[self.max_backups_to_keep:]:
-                try:
-                    Path(b['filepath']).unlink(missing_ok=True)
-                    logger.info(f"Rotated old backup: {b['filename']}")
-                except Exception as e:
-                    logger.warning(f"Could not delete old backup {b['filename']}: {e}")
+        eligible = []
+        for entry in self.list_backups():
+            path = Path(entry['filepath'])
+            try:
+                with zipfile.ZipFile(path) as z:
+                    meta = json.loads(z.comment or b'{}')
+                if (isinstance(meta, dict) and meta.get('format') == 1
+                        and meta.get('world') == self.server_name and meta.get('automatic') is True):
+                    eligible.append(path)
+            except (ValueError, OSError, zipfile.BadZipFile):
+                continue
+        for path in eligible[self.max_backups_to_keep:]:
+            try:
+                path.unlink()
+            except OSError:
+                logger.exception("Could not rotate %s", path)
 
+    def _stage(self, archive, stage, targets):
+        name = self.server_name
+        prefix = f"Saves/{name}/"
+        allowed = {p.as_posix(): p for p in targets[:-1]}
+        with zipfile.ZipFile(archive) as z:
+            meta = json.loads(z.comment or b'{}')
+            if meta and (meta.get("format") != 1 or meta.get("world") != name):
+                raise ValueError("Archive belongs to another world")
+            if shutil.disk_usage(stage).free < sum(i.file_size for i in z.infolist()):
+                raise OSError("Insufficient space for restore")
+            for item in z.infolist():
+                key = item.filename
+                if key in allowed:
+                    rel = allowed[key]
+                elif key.startswith(prefix):
+                    parts = key[len(prefix):].split('/')
+                    if any(p in ('', '.', '..') or '\\' in p or ':' in p for p in parts):
+                        raise ValueError("Invalid save path")
+                    rel = targets[-1].joinpath(*parts)
+                else:
+                    raise ValueError(f"Unexpected archive member: {key}")
+                dest = stage / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(item) as src, dest.open('xb') as dst:
+                    shutil.copyfileobj(src, dst)
+            if meta.get('has_world'):
+                (stage / targets[-1]).mkdir(parents=True, exist_ok=True)
+            if not any((stage / rel).exists() for rel in targets):
+                raise ValueError("Empty archive")
+            return meta.get('has_world') is True
+
+    @synchronized
     def restore_backup(self, backup_filepath: str) -> bool:
-        """Safely restore a backup archive back to the server directories."""
-        zip_p = Path(backup_filepath)
-        if not zip_p.exists():
-            self.error_occurred.emit(f"Backup file not found: {backup_filepath}")
-            return False
-
+        archive = Path(backup_filepath)
+        work = None
+        keep = False
         try:
-            with zipfile.ZipFile(zip_p, 'r') as zf:
-                for member in zf.namelist():
-                    # Destination determination based on prefix
-                    base_dest = self.zomboid_dir
-                    
-                    if member.startswith("Server/"):
-                        dest = base_dest / member
-                    elif member.startswith("db/"):
-                        dest = base_dest / member
-                    elif member.startswith("Saves/"):
-                        base_dest = self.zomboid_dir / "Saves" / "Multiplayer"
-                        # Sanitize member name to prevent traversal
-                        dest = base_dest / member[len("Saves/"):]
-                    else:
-                        continue
-                    
-                    # Security check: ensure destination is within target base directory
-                    if not dest.resolve().is_relative_to(base_dest.resolve()):
-                        logger.warning(f"Blocked malicious path in backup: {member}")
-                        continue
-
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(member) as src, open(dest, "wb") as dst:
-                        shutil.copyfileobj(src, dst)
-
-            self.backup_restored.emit(zip_p.name)
+            targets = self._targets()
+            work = Path(tempfile.mkdtemp(dir=self.zomboid_dir, prefix='.restore-'))
+            stage = work / 'new'
+            stage.mkdir()
+            full = self._stage(archive, stage, targets)
+            if any((self.zomboid_dir/rel).exists() for rel in targets):
+                self.create_backup(tag="pre_restore")
+            changes = []
+            try:
+                for rel in targets:
+                    src, live, old = stage/rel, self.zomboid_dir/rel, work/'old'/rel
+                    if not src.exists() and not full:
+                        continue  # legacy and partial archives only replace included components
+                    live.parent.mkdir(parents=True, exist_ok=True)
+                    if live.exists():
+                        old.parent.mkdir(parents=True, exist_ok=True)
+                        live.replace(old)
+                    changes.append((src, live, old))
+                    if src.exists():
+                        src.replace(live)
+            except Exception:
+                for src, live, old in reversed(changes):
+                    try:
+                        if live.exists():
+                            live.replace(src)
+                        if old.exists():
+                            old.replace(live)
+                    except OSError:
+                        keep = True
+                        logger.exception("Manual recovery required: %s", work)
+                raise
+            self.backup_restored.emit(archive.name)
             return True
-        except Exception as e:
-            err = f"Failed to restore backup: {e}"
-            logger.error(err)
-            self.error_occurred.emit(err)
+        except Exception as exc:
+            logger.error("Restore failed: %s", exc)
+            self.error_occurred.emit(str(exc))
             return False
+        finally:
+            if work and not keep:
+                shutil.rmtree(work, ignore_errors=True)
 
     # ================= World Wipe Operations =================
     def perform_soft_wipe(self) -> dict:

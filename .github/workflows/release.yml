@@ -1,13 +1,13 @@
 name: PZ Manager release
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/2.0.1']
+    tags: ['v2.0.1']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v2.0.0'))
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -21,7 +21,7 @@ jobs:
       - name: Start frozen application and check Qt and web assets
         shell: pwsh
         run: |
-          $exe = "dist/PZ-Manager-2.0-Windows-x64.exe"
+          $exe = "dist/PZ-Manager-2.0.1-Windows-x64.exe"
           Move-Item 'dist/PZ Server Manager.exe' $exe
           $env:QT_QPA_PLATFORM = 'offscreen'
           $proc = Start-Process -FilePath (Resolve-Path $exe).Path -ArgumentList '--self-check' -PassThru
@@ -33,7 +33,6 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
   linux:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Release v2.0.0'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -50,13 +49,14 @@ jobs:
           node --check web/static/map.js
           bash -n scripts/setup_vps.sh
           python scripts/build_vps_bundle.py
-          printf '0\n' | HOME="$(mktemp -d)" bash dist/PZ-Manager-2.0-VPS.sh
+          printf '0\n' | HOME="$(mktemp -d)" bash dist/PZ-Manager-2.0.1-VPS.sh
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: dist/*.sh
           if-no-files-found: error
   publish:
+    if: github.ref == 'refs/tags/v2.0.1'
     needs: [windows, linux]
     runs-on: ubuntu-latest
     permissions:
@@ -75,4 +75,4 @@ jobs:
         run: |
           cd dist
           sha256sum *.exe *.sh > SHA256SUMS.txt
-          gh release create v2.0.0 *.exe *.sh SHA256SUMS.txt --target "$GITHUB_SHA" --title "PZ Manager 2.0.0" --notes-file ../RELEASE.md --latest
+          gh release create v2.0.1 *.exe *.sh SHA256SUMS.txt --verify-tag --title "PZ Manager 2.0.1" --notes-file ../RELEASE.md --draft

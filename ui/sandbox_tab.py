@@ -7,6 +7,7 @@ in servertest_SandboxVars.lua with responsive, widescreen-optimized two-column l
 """
 
 import logging
+from core.operations import revision, synchronized
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QSpinBox, QDoubleSpinBox, QCheckBox, QComboBox, QGroupBox,
@@ -1327,12 +1328,15 @@ class SandboxTabMixin:
         self.sandbox_generator_spawn.setCurrentIndex(_combo_index(_GENERATOR_SP, _get_val('GeneratorSpawning', 'Farming', 3), default=2))
         self.sandbox_generator_fuel.setValue(_safe_float(_get_val('GeneratorFuelConsumption', 'Farming', 1.0), 1.0))
 
+    @synchronized
     def load_sandbox_settings(self):
         """Load sandbox settings from SandboxVars.lua."""
         try:
             name = self.server_name_input.text().strip() or 'servertest'
             self.config_manager.set_server_name(name)
+            self.config_manager.invalidate()
             sb, meta = self.config_manager.load_sandbox_vars_full()
+            self._sandbox_revision = revision(self.config_manager.get_sandbox_path())
 
             self._apply_sandbox_state(sb)
             self._render_mod_options(sb, meta)
@@ -1439,19 +1443,26 @@ class SandboxTabMixin:
             self.mod_group_boxes.append((gb, gb_items))
             self.mod_options_layout.addWidget(gb)
 
+    @synchronized
     def save_sandbox_settings(self):
         """Save all sandbox settings back to SandboxVars.lua."""
         try:
             vars_dict = self._gather_sandbox_state()
             name = self.server_name_input.text().strip() or 'servertest'
             self.config_manager.set_server_name(name)
+            if self._sandbox_revision != revision(self.config_manager.get_sandbox_path()):
+                raise ValueError("Мир или файл изменён. Обновите раздел / Reload this section.")
             self.config_manager.save_sandbox_vars(vars_dict)
+            self._sandbox_revision = revision(self.config_manager.get_sandbox_path())
 
             # Sync SpeedLimit with Server INI
             try:
+                if getattr(self, '_settings_revision', None) != revision(self.config_manager.get_ini_path()):
+                    raise ValueError("INI changed; skipping automatic SpeedLimit sync")
                 ini = self.config_manager.load_server_ini()
                 ini['SpeedLimit'] = str(self.sandbox_speed_limit.value())
                 self.config_manager.save_server_ini(ini)
+                self._settings_revision = revision(self.config_manager.get_ini_path())
                 if hasattr(self, 'setting_speed_limit'):
                     self.setting_speed_limit.setValue(self.sandbox_speed_limit.value())
             except Exception as e:

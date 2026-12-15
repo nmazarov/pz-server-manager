@@ -335,7 +335,13 @@ class DialogsMixin:
                 QMessageBox.Yes | QMessageBox.No
             )
             if res == QMessageBox.Yes:
-                ok = self.backup_manager.restore_backup(filepath)
+                from core.operations import world_lock
+                with world_lock:
+                    if self.server_process.is_running() or self.server_process.find_running_server_pids():
+                        QMessageBox.warning(dialog, tr('warning'), "Сначала остановите сервер / Stop the server first")
+                        return
+                    ok = self.backup_manager.restore_backup(filepath)
+                    self.config_manager.invalidate()
                 if ok:
                     QMessageBox.information(dialog, tr('success'), tr('backup_restore_success'))
                     if hasattr(self, 'load_settings'):

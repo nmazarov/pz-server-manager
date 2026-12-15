@@ -775,6 +775,8 @@
       if (data.ok) {
         showToast(data.message || 'Сервер сохраняет мир...', 'success');
         setTimeout(refreshPlayers, 2000);
+      } else {
+        showToast(data.error || "Команда не отправлена", "error");
       }
     } catch (e) {
       showToast('Ошибка сохранения мира', 'error');

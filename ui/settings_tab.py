@@ -6,6 +6,7 @@ Handles server network, security, chat, voice, and gameplay settings in serverte
 """
 
 import logging
+from core.operations import revision, synchronized
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QLineEdit,
     QSpinBox, QCheckBox, QComboBox, QGroupBox, QFormLayout, QScrollArea,
@@ -362,9 +363,12 @@ class SettingsTabMixin:
 
         self.tabs.addTab(tab, tr('tab_settings'))
 
+    @synchronized
     def load_settings(self):
         try:
+            self.config_manager.invalidate()
             c = self.config_manager.load_server_ini()
+            self._settings_revision = revision(self.config_manager.get_ini_path())
 
             self.setting_public_name.setText(c.get('PublicName', ''))
             self.setting_public_desc.setText(c.get('PublicDescription', ''))
@@ -437,6 +441,7 @@ class SettingsTabMixin:
             logger.exception('Failed to load settings')
             QMessageBox.warning(self, tr('error'), f"Failed to load settings: {e}")
 
+    @synchronized
     def save_settings(self):
         try:
             config = {
@@ -488,7 +493,10 @@ class SettingsTabMixin:
                 'BackupsCount':                  str(self.setting_backups_count.value()),
                 'BackupsPeriod':                 str(self.setting_backups_period.value()),
             }
+            if self._settings_revision != revision(self.config_manager.get_ini_path()):
+                raise ValueError("Мир или файл изменён. Обновите раздел / Reload this section.")
             self.config_manager.save_server_ini(config)
+            self._settings_revision = revision(self.config_manager.get_ini_path())
             self.statusBar.showMessage(tr('settings_loaded'), 3000)
             QMessageBox.information(self, tr('success'), tr('settings_saved'))
 

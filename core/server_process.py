@@ -1,4 +1,3 @@
-import psutil
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
@@ -8,6 +7,8 @@ Supports Windows, macOS, and Linux.
 """
 
 import os
+import psutil
+from .operations import synchronized
 import logging
 import subprocess
 import signal
@@ -125,24 +126,6 @@ class OutputReader(QThread):
                         pass
 
                 if self.process and self.process.poll() is not None:
-                    # Check if game process is still alive (e.g. child ProjectZomboid64)
-                    still_alive = False
-                    try:
-                        for p in psutil.process_iter(['pid', 'name', 'cmdline']):
-                            try:
-                                name = (p.info.get('name') or '').lower()
-                                cmd = ' '.join(p.info.get('cmdline') or []).lower()
-                                if 'projectzomboid64' in name or 'projectzomboid64' in cmd:
-                                    still_alive = True
-                                    break
-                            except Exception:
-                                pass
-                    except Exception:
-                        pass
-                    if still_alive:
-                        if not has_read:
-                            time.sleep(0.3)
-                        continue
                     time.sleep(0.5)
                     if self.log_file and self.log_file.exists():
                         try:
@@ -194,6 +177,7 @@ class ServerProcess(QObject):
         self._server_name = "servertest"
         self.is_ready = False
         self._attached_pid: Optional[int] = None
+        self._attached_at = None
         self._output_listeners = []
         self._ready_listeners = []
         self._stopped_listeners = []
@@ -210,91 +194,64 @@ class ServerProcess(QObject):
         if fn not in self._stopped_listeners:
             self._stopped_listeners.append(fn)
 
-    def _is_pid_alive(self, pid: int) -> bool:
-        """Check if a specific PID is alive."""
-        if not pid or pid <= 0:
-            return False
-        try:
-            if os.name == 'nt':
-                import ctypes
-                kernel32 = ctypes.windll.kernel32
-                handle = kernel32.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
-                if handle:
-                    kernel32.CloseHandle(handle)
-                    return True
-                return False
-            else:
-                os.kill(pid, 0)
-                return True
-        except Exception:
-            return False
+    @property
+    def monitor_only(self):
+        return self._attached_pid is not None and self.process is None
 
-    def _kill_pid(self, pid: int):
-        """Force terminate a process and its children by PID."""
+    def _identity(self, pid):
+        """A port alone does not identify a process or its world."""
         try:
-            if os.name == 'nt':
-                subprocess.run(['taskkill', '/F', '/T', '/PID', str(pid)], capture_output=True)
-            else:
-                os.kill(pid, signal.SIGKILL)
-        except Exception as e:
-            logger.error(f"Error killing PID {pid}: {e}")
+            process = psutil.Process(pid)
+            if Path(process.cwd()).resolve() != self.server_dir.resolve():
+                return None
+            args = process.cmdline()
+            if not args or Path(process.exe()).stem.lower() not in (
+                    'projectzomboid64', 'projectzomboid32', 'java', 'javaw'):
+                return None
+            if '-servername' not in args or args[args.index('-servername') + 1] != self._server_name:
+                return None
+            if Path(process.exe()).stem.lower().startswith('java') and 'zombie.network.GameServer' not in args:
+                return None
+            return process.create_time()
+        except (OSError, psutil.Error, IndexError, ValueError):
+            return None
 
-    def find_running_server_pids(self) -> list:
-        """Find running PZ server process PIDs by port or process name."""
-        pids = set()
-        ports = {16261, 16262}
+    def find_running_server_pids(self):
         try:
-            for conn in psutil.net_connections(kind='udp'):
-                if conn.laddr.port in ports:
-                    if conn.pid and psutil.pid_exists(conn.pid):
-                        pids.add(conn.pid)
-        except Exception as e:
-            logger.debug(f"find_running_server_pids error: {e}")
-        if not pids:
-            try:
-                for p in psutil.process_iter(['pid', 'name', 'cmdline']):
-                    try:
-                        name = (p.info.get('name') or '').lower()
-                        cmd = ' '.join(p.info.get('cmdline') or []).lower()
-                        if 'projectzomboid64' in name or 'projectzomboid64' in cmd:
-                            pids.add(p.info['pid'])
-                    except (psutil.NoSuchProcess, psutil.AccessDenied):
-                        continue
-            except Exception:
-                pass
-        return list(pids)
+            return [p.pid for p in psutil.process_iter(['name'])
+                    if (p.info['name'] or '').lower().split('.')[0] in
+                    ('projectzomboid64', 'projectzomboid32', 'java', 'javaw')
+                    and self._identity(p.pid) is not None]
+        except (OSError, psutil.Error):
+            return []
 
-    def detect_and_attach_running_server(self) -> Optional[int]:
-        """Detect if PZ server is already running outside this manager session, and attach to it."""
+    @synchronized
+    def detect_and_attach_running_server(self):
         if self.is_running():
             return self.get_pid()
-        pids = self.find_running_server_pids()
-        if pids:
-            pid = pids[0]
-            logger.info(f"Discovered already running PZ server PID: {pid}")
-            self._attached_pid = pid
-            self.is_ready = True
+        matches = self.find_running_server_pids()
+        if len(matches) != 1:
+            return None
+        pid = matches[0]
+        created = self._identity(pid)
+        if created is None:
+            return None
+        self.process = None
+        self._attached_pid, self._attached_at = pid, created
+        self.is_ready = True
+        self.server_ready.emit()
+        return pid
 
-            # Start log tailing for already running server
-            log_file = Path(self.paths.get('zomboid_dir', Path.home() / 'Zomboid')) / 'server-console.txt'
-            if not self.output_reader or not self.output_reader.isRunning():
-                self.output_reader = OutputReader(None, log_file=log_file, callback=self._handle_output)
-                self.output_reader.output_received.connect(self._handle_output)
-                self.output_reader.error_received.connect(self._handle_error)
-                self.output_reader.finished.connect(self._handle_process_ended)
-                self.output_reader.start()
-
-            self.server_ready.emit()
-            return pid
-        return None
-
+    @synchronized
     def start(self, server_name: str = "servertest", ram_gb: int = 6):
         """Start the game server."""
         if self.is_running():
-            logger.warning("Server is already running")
-            return
-
+            raise RuntimeError("Server is already running")
         self._server_name = server_name
+        if self.find_running_server_pids():
+            raise RuntimeError("World already running outside this manager")
+        if self.output_reader:
+            self._cleanup()
 
         # Find the server executable
         server_exe = self._find_server_executable()
@@ -350,7 +307,7 @@ class ServerProcess(QObject):
                 kwargs['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
             else:
                 # Unix: start in new process group for clean signal handling
-                kwargs['preexec_fn'] = os.setsid
+                kwargs['start_new_session'] = True
 
             self.process = subprocess.Popen(cmd, **kwargs)
 
@@ -372,77 +329,32 @@ class ServerProcess(QObject):
             logger.exception("Failed to start server")
             raise RuntimeError(f"Failed to start server: {e}")
 
+    @synchronized
     def stop(self, timeout: int = 30):
-        """Stop the game server gracefully or terminate attached/orphan server processes."""
-        logger.info("Stopping server...")
-
-        # 1. Managed process
-        if self.process and self.process.poll() is None:
-            try:
-                # Try to send quit command first
-                self.send_command("quit")
-                try:
-                    self.process.wait(timeout=10)
-                    logger.info("Server stopped gracefully")
-                except subprocess.TimeoutExpired:
-                    logger.warning("Server didn't respond to quit command, forcing termination...")
-                    self._force_terminate()
-            except Exception as e:
-                logger.error(f"Error stopping server: {e}")
-                self._force_terminate()
-            finally:
-                self._cleanup()
-
-        # 2. Attached PID
-        if self._attached_pid and self._is_pid_alive(self._attached_pid):
-            logger.info(f"Terminating attached server process PID {self._attached_pid}")
-            self._kill_pid(self._attached_pid)
-            self._attached_pid = None
-
-        # 3. Kill any remaining server process on port 16261
-        for opid in self.find_running_server_pids():
-            logger.info(f"Terminating orphaned server process PID {opid}")
-            self._kill_pid(opid)
-
+        """Request shutdown only over our own child's private input pipe."""
+        child = self.process
+        if child is None or child.poll() is not None:
+            return not self.is_running()
+        if not self.send_command("quit"):
+            return False
+        try:
+            child.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            logger.warning("Graceful shutdown timed out; leaving process untouched")
+            return False
+        self._cleanup()
         self.is_ready = False
         self.server_stopped.emit()
+        return True
 
-    def restart(self, server_name: Optional[str] = None, ram_gb: int = 6):
-        """Restart the game server."""
-        s_name = server_name or self._server_name
-        self.stop()
-        import time
-        time.sleep(2)
-        self.start(server_name=s_name, ram_gb=ram_gb)
-
-    def _force_terminate(self):
-        """Force terminate the server process."""
-        if self.process:
-            try:
-                if os.name == 'nt':
-                    # On Windows, use taskkill for process tree
-                    subprocess.run(
-                        ['taskkill', '/F', '/T', '/PID', str(self.process.pid)],
-                        capture_output=True
-                    )
-                else:
-                    # On Unix, send SIGTERM to the process group, then SIGKILL
-                    try:
-                        pgid = os.getpgid(self.process.pid)
-                        os.killpg(pgid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
-                    try:
-                        self.process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        try:
-                            pgid = os.getpgid(self.process.pid)
-                            os.killpg(pgid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-
-            except Exception as e:
-                logger.error(f"Error force terminating: {e}")
+    @synchronized
+    def restart(self, server_name=None, ram_gb=6, before_start=None):
+        name = server_name or self._server_name
+        if not self.stop():
+            raise RuntimeError("Остановка не подтверждена. Перезапуск отменён.")
+        if before_start:
+            before_start()
+        self.start(server_name=name, ram_gb=ram_gb)
 
     def _cleanup(self):
         """Clean up process resources."""
@@ -479,13 +391,13 @@ class ServerProcess(QObject):
         """Check if the server process is running."""
         if self.process is not None and self.process.poll() is None:
             return True
-        if self._attached_pid and self._is_pid_alive(self._attached_pid):
-            return True
-        pids = self.find_running_server_pids()
-        if pids:
-            self._attached_pid = pids[0]
-            return True
-        self._attached_pid = None
+        if self._attached_pid and self._attached_at is not None:
+            if self._identity(self._attached_pid) == self._attached_at:
+                return True
+        if self._attached_pid is not None:
+            self._attached_pid = self._attached_at = None
+            self.is_ready = False
+            self.server_stopped.emit()
         return False
 
     def _find_server_executable(self) -> Optional[Path]:
@@ -555,6 +467,8 @@ class ServerProcess(QObject):
 
     def _handle_process_ended(self):
         """Handle when the server process ends."""
+        if self.output_reader is None or self.sender() is not self.output_reader:
+            return
         exit_code = 0
         if self.process:
             try:
@@ -575,9 +489,9 @@ class ServerProcess(QObject):
 
     def get_pid(self) -> Optional[int]:
         """Get the server process ID."""
-        if self.process:
+        if self.process and self.process.poll() is None:
             return self.process.pid
-        if self._attached_pid and self._is_pid_alive(self._attached_pid):
+        if self._attached_pid and self.is_running():
             return self._attached_pid
         return None
 

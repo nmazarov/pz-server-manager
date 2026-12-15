@@ -75,6 +75,10 @@ class ConfigManager:
         self._server_name = prefs.get('last_server_name', 'servertest')
         self._ini_cache = None
         
+    def invalidate(self):
+        self._ini_cache = None
+        self._sandbox_cache = None
+
     def set_server_name(self, name: str):
         """Set the server name (config folder name)."""
         if self._server_name != name:

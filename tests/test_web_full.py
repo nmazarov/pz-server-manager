@@ -72,6 +72,7 @@ def test_web_settings_and_sandbox_api(temp_env):
     ini_data = res.json()
     assert isinstance(ini_data, dict)
 
+    headers["If-Match"] = res.headers["etag"]
     save_res = client.post("/api/settings", json={
         "PublicName": "My Awesome Server",
         "MaxPlayers": "24",
@@ -95,6 +96,7 @@ def test_web_settings_and_sandbox_api(temp_env):
     sb_data = res.json()
     assert isinstance(sb_data, dict)
 
+    headers["If-Match"] = res.headers["etag"]
     save_sb = client.post("/api/sandbox", json={
         "ZombieLore": {"Speed": 1, "Strength": 2, "Toughness": 3, "Transmission": 1, "Decomposition": 2},
         "ZombieConfig": {"RallyGroupSize": 25, "RallyGroupRadius": 4},

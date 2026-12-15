@@ -951,7 +951,7 @@ class MapTabMixin:
             return
 
         online_names = []
-        if hasattr(self, 'server_process') and self.server_process.is_running:
+        if hasattr(self, 'server_process') and self.server_process.is_running():
             if hasattr(self, 'player_manager') and self.player_manager:
                 try:
                     online_names = self.player_manager.get_online_players()
@@ -987,8 +987,10 @@ class MapTabMixin:
                 self.cb_teleport_target_player.addItem(uname)
 
     def _save_world_state(self):
-        if hasattr(self, 'server_process') and self.server_process.is_running:
-            self.server_process.send_command("save")
+        if hasattr(self, 'server_process') and self.server_process.is_running():
+            if not self.server_process.send_command("save"):
+                QMessageBox.warning(self, "Ошибка", "Команда не отправлена")
+                return
             QMessageBox.information(
                 self, "Сохранение мира",
                 "Команда 'save' отправлена серверу. Мир и позиции игроков сохраняются."
@@ -1008,17 +1010,19 @@ class MapTabMixin:
             QMessageBox.warning(self, "Телепортация", "Нет доступных игроков онлайн для телепортации.")
             return
 
-        if not hasattr(self, 'server_process') or not self.server_process.is_running:
+        if not hasattr(self, 'server_process') or not self.server_process.is_running():
             QMessageBox.warning(self, "Ошибка", "Сервер не запущен. Телепортация невозможна.")
             return
 
         x = int(target["x"])
         y = int(target["y"])
         cmd = f'teleportto "{uname}" {x},{y},0'
-        self.server_process.send_command(cmd)
+        if not self.server_process.send_command(cmd):
+            QMessageBox.warning(self, "Ошибка", "Команда не отправлена")
+            return
         QMessageBox.information(
             self, "Телепортация",
-            f"Игрок {uname} телепортирован на координаты ({x}, {y})!"
+            f"Отправлена команда перемещения {uname} на координаты ({x}, {y})!"
         )
 
     def _open_web_map(self):

@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PZ Manager 2.0</title>
+  <title>PZ Manager 2.0.1</title>
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
   <link rel="icon" type="image/png" href="/static/icon.png">
-  <link rel="stylesheet" href="/static/style.css?v=2.0">
+  <link rel="stylesheet" href="/static/style.css?v=2.0.1">
 </head>
 <body>
 
@@ -75,7 +75,7 @@
   </header>
 
   <!-- Navigation Tabs -->
-  <nav class="tab-nav"><div class="brand"><b>PZ</b> Manager <small>2.0</small></div>
+  <nav class="tab-nav"><div class="brand"><b>PZ</b> Manager <small>2.0.1</small></div>
     <button class="tab-btn active" onclick="switchTab('server')"><img src="/static/server.svg" alt=""><span>Обзор</span></button>
     <button class="tab-btn" onclick="switchTab('settings')"><img src="/static/settings.svg" alt=""><span>Настройки</span></button>
     <button class="tab-btn" onclick="switchTab('sandbox')"><img src="/static/sandbox.svg" alt=""><span>Песочница</span></button>
@@ -221,7 +221,8 @@
     <div id="tab-settings" class="tab-panel">
       <div class="card">
         <div class="card-title">
-          <span>⚙️ Настройки сервера (servertest.ini)</span>
+          <span>⚙️ Настройки сервера · <span id="ini-world"></span></span>
+          <button class="btn btn-secondary" onclick="discardSection('settings')">Перечитать</button>
           <button class="btn btn-start" onclick="saveSettings()">💾 Сохранить настройки</button>
         </div>
 
@@ -503,6 +504,7 @@
             <button id="btn-del-preset" class="btn btn-danger" onclick="deleteCustomPreset()" style="display: none; padding: 7px 11px;" title="Удалить выбранный пользовательский пресет">
               🗑️
             </button>
+            <button class="btn btn-secondary" onclick="discardSection('sandbox')">Перечитать</button>
             <button class="btn btn-start" onclick="saveSandbox()" data-i18n="btn_save_sandbox">💾 Сохранить Sandbox</button>
           </div>
         </div>
@@ -1496,7 +1498,7 @@
     </div>
   </main>
 
-  <script src="/static/map.js?v=2.0"></script>
-  <script src="/static/app.js?v=2.0"></script>
+  <script src="/static/map.js?v=2.0.1"></script>
+  <script src="/static/app.js?v=2.0.1"></script>
 </body>
 </html>

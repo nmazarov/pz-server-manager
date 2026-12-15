@@ -71,6 +71,7 @@ class MainWindow(
         # Restore saved server name from preferences
         prefs = AppPreferences.load(paths)
         saved_name = prefs.get('last_server_name', 'servertest')
+        self.server_process._server_name = saved_name
         self.config_manager.set_server_name(saved_name)
         self.mod_manager.set_server_name(saved_name)
 
@@ -557,9 +558,9 @@ class MainWindow(
             self.on_server_ready()
             is_ru = get_language() == 'ru'
             msg = (
-                f"ℹ️ " + (f"Обнаружен работающий сервер Project Zomboid (PID: {pid}). Управление активно."
+                f"ℹ️ " + (f"Обнаружен работающий сервер Project Zomboid (PID: {pid}). Только наблюдение."
                           if is_ru else
-                          f"Discovered active Project Zomboid server (PID: {pid}). Management attached.")
+                          f"Discovered active Project Zomboid server (PID: {pid}). Monitoring only.")
             )
             self.append_console_output(msg)
 
@@ -623,6 +624,9 @@ class MainWindow(
             )
             if res == QMessageBox.Yes:
                 self.stop_server()
+                if self.server_process.is_running():
+                    event.ignore()
+                    return
                 if hasattr(self, 'cleanup_map_tab'):
                     self.cleanup_map_tab()
                 event.accept()

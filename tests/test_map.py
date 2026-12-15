@@ -34,7 +34,7 @@ def test_map_manager_info_and_towns(tmp_path):
     assert 'Louisville' in names
 
 
-def test_map_api_endpoints(tmp_path):
+def test_map_api_endpoints(tmp_path, monkeypatch):
     paths = {
         'server_dir': tmp_path / 'PZServer',
         'zomboid_dir': tmp_path / 'Zomboid',
@@ -63,6 +63,14 @@ def test_map_api_endpoints(tmp_path):
     assert p_data['ok'] is True
     assert isinstance(p_data['players'], list)
 
+    # The offline server must not acknowledge delivery.
+    assert not client.post('/api/map/save', headers=headers).json()['ok']
+    assert not client.post('/api/map/teleport', headers=headers,
+                           json=dict(username='A', x=1, y=2)).json()['ok']
+    delivered = []
+    from core.server_process import ServerProcess
+    monkeypatch.setattr(ServerProcess, 'send_command', lambda self, cmd: delivered.append(cmd) is None)
+
     # 3. Teleport endpoint
     tp_resp = client.post(
         '/api/map/teleport',
@@ -76,6 +84,7 @@ def test_map_api_endpoints(tmp_path):
     save_resp = client.post('/api/map/save', headers=headers)
     assert save_resp.status_code == 200
     assert save_resp.json()['ok'] is True
+    assert delivered == ['teleportto "Survivor1" 11181,9725,0', 'save']
 
     # 5. POIs endpoint
     pois_resp = client.get('/api/map/pois', headers=headers)

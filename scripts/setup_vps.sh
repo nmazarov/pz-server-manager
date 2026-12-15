@@ -144,7 +144,7 @@ action() {
 }
 if (( $# )); then action "$1"; exit; fi
 while true; do
-    printf '\n  PZ MANAGER  2.0    /    VPS\n'
+    printf '\n  PZ MANAGER  2.0.1  /    VPS\n'
     systemctl is-active "$unit" 2>/dev/null || true
     cat <<'MENU'
   1  Установить панель и включить автозапуск

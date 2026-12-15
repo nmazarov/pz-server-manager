@@ -82,7 +82,7 @@ def sidebar(window, heading):
     col = QVBoxLayout(rail)
     col.setContentsMargins(10, 16, 10, 15)
     col.setSpacing(5)
-    brand = QLabel('<b style="color:#55e5ae;font-size:23px"><i>PZ</i></b>  <b>Manager</b>  2.0')
+    brand = QLabel('<b style="color:#55e5ae;font-size:23px"><i>PZ</i></b>  <b>Manager</b>  2.0.1')
     brand.setAlignment(Qt.AlignCenter)
     col.addWidget(brand)
     col.addSpacing(30)
@@ -105,7 +105,7 @@ def sidebar(window, heading):
             buttons[i] = b
         col.addWidget(b)
     col.addStretch()
-    col.addWidget(QLabel('  DESKTOP   /   2.0'))
+    col.addWidget(QLabel('  DESKTOP   /   2.0.1'))
     def sync(index):
         heading.setText(labels[index])
         for idx, button in buttons.items():

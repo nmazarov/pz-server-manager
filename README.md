@@ -1,3 +1,5 @@
+> **2.0.1 candidate.** [Changes and validation](RELEASE.md). Download links below refer to 2.0.0, which can rotate other worlds’ backups and stop unrelated instances. Use independent backups and an isolated test host.
+
 <p align="center">
   <img src="assets/logo.png" alt="Project Zomboid Server Manager" width="750"/>
 </p>

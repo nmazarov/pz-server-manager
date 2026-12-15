@@ -6,6 +6,7 @@ Exposes full server control, live console, settings, sandbox, and mod compatibil
 """
 
 import os
+from urllib.parse import quote
 import sys
 import json
 import re
@@ -41,6 +42,7 @@ from core.network_helper import NetworkHelper
 from core.map_manager import MapManager
 from web.auth import AuthManager
 from core.dashboard import snapshot
+from core.operations import synchronized, revision
 
 logger = logging.getLogger("pz_web")
 
@@ -75,7 +77,7 @@ def create_app(
 ) -> FastAPI:
     """Create and configure the FastAPI web application."""
     limiter = Limiter(key_func=get_remote_address)
-    app = FastAPI(title="PZ Server Manager Web", version="2.0.0")
+    app = FastAPI(title="PZ Server Manager Web", version="2.0.1")
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
     
@@ -90,6 +92,7 @@ def create_app(
     if auth_manager is None:
         auth_manager = AuthManager()
 
+    embedded = config_manager is not None
     if config_manager is None:
         config_manager = ConfigManager(paths)
     if server_process is None:
@@ -114,13 +117,25 @@ def create_app(
     def select_world(name):
         if not name or name in ('.', '..') or any(c in name for c in '/\\\0'):
             raise HTTPException(400, "Invalid server name")
+        if embedded and name != config_manager._server_name:
+            raise HTTPException(409, "Выберите мир в Desktop и обновите панель")
         current_srv_name[0] = name
+        if not server_process.is_running():
+            server_process._server_name = name
         for manager in (config_manager, mod_manager, player_manager):
             if manager is not None:
                 manager.set_server_name(name)
         map_manager.server_name = name
 
-    select_world(current_srv_name[0])
+    select_world(config_manager._server_name if embedded else current_srv_name[0])
+
+    def active_world():
+        return config_manager._server_name if embedded else current_srv_name[0]
+
+    def launch_backup(name):
+        if AppPreferences.load(paths).get("auto_backup", True):
+            BackupManager(paths, name).create_backup(tag="launch", automatic=True)
+            add_console_line(f"Создана копия мира {name}")
 
     def on_proc_exit(code: int):
         if watchdog_enabled[0] and code != 0 and not server_process.is_running():
@@ -128,10 +143,15 @@ def create_app(
             add_console_line(f"🛡️ [Watchdog]: Обнаружен краш сервера (код {code}). Авто-перезапуск через 5 сек...")
             def do_restart():
                 if watchdog_enabled[0] and not server_process.is_running():
-                    server_process.start(server_name=current_srv_name[0], ram_gb=current_srv_ram[0])
+                    try:
+                        result = api_server_start(StartReq(server_name=active_world(), ram_gb=current_srv_ram[0]), token="")
+                        if not result["success"]:
+                            add_console_line(result["message"], True)
+                    except Exception as exc:
+                        add_console_line(str(exc), True)
             threading.Timer(5.0, do_restart).start()
 
-    if hasattr(server_process, 'process_exited'):
+    if not embedded and hasattr(server_process, 'process_exited'):
         try:
             server_process.process_exited.connect(on_proc_exit)
         except Exception:
@@ -395,9 +415,8 @@ def create_app(
         except Exception:
             pass
 
-        from core.config_manager import AppPreferences
         prefs = AppPreferences.load(paths)
-        saved_server_name = prefs.get('last_server_name', 'servertest')
+        saved_server_name = active_world()
         try:
             saved_ram_gb = int(prefs.get('last_ram_gb', 6))
         except Exception:
@@ -417,6 +436,7 @@ def create_app(
             "installed": is_installed,
             "running": is_run,
             "is_running": is_run,
+            "monitor_only": server_process.monitor_only,
             "pid": server_process.get_pid(),
             "target_version": target_version,
             "public_ip": pub_ip,
@@ -430,6 +450,7 @@ def create_app(
         }
 
     @app.post("/api/server/start")
+    @synchronized
     def api_server_start(req: StartReq, token: str = Depends(get_token)):
         if server_process.is_running():
             return {"success": False, "message": "Server is already running."}
@@ -440,20 +461,17 @@ def create_app(
         select_world(name)
         ram_gb = int(req.ram_gb or 6)
 
-        from core.config_manager import AppPreferences
         AppPreferences.save(paths, {
             'last_server_name': name,
             'last_ram_gb': ram_gb
         })
         current_srv_ram[0] = ram_gb
-        # Pre-launch auto backup
         try:
-            if AppPreferences.load(paths).get('auto_backup', True):
-                bm = BackupManager(paths, server_name=name)
-                bm.create_backup(tag="launch")
-                add_console_line(f"📦 Pre-launch auto-backup created for world '{name}'")
-        except Exception as e:
-            logger.warning(f"Backup error: {e}")
+            launch_backup(name)
+        except Exception as exc:
+            error = f"Запуск отменён. Не создана копия {name}: {exc}"
+            add_console_line(error, True)
+            return {"success": False, "message": error}
 
         try:
             server_process.start(name, ram_gb=req.ram_gb)
@@ -471,14 +489,13 @@ def create_app(
 
     @app.get("/api/preferences")
     def api_get_preferences(token: str = Depends(get_token)):
-        from core.config_manager import AppPreferences
         return AppPreferences.load(paths)
 
     @app.post("/api/preferences")
+    @synchronized
     def api_save_preferences(data: Dict[str, Any], token: str = Depends(get_token)):
-        from core.config_manager import AppPreferences
         if data.get("last_server_name"):
-            if server_process.is_running() and data["last_server_name"] != current_srv_name[0]:
+            if server_process.is_running() and data["last_server_name"] != active_world():
                 raise HTTPException(409, "Stop the server before changing worlds")
             select_world(data["last_server_name"])
         if "watchdog_enabled" in data:
@@ -487,25 +504,32 @@ def create_app(
         return {"success": True}
 
     @app.post("/api/server/stop")
+    @synchronized
     def api_server_stop(token: str = Depends(get_token)):
         if not server_process.is_running():
             return {"success": True, "message": "Сервер уже остановлен."}
-        server_process.stop()
-        add_console_line("Stopping server...")
+        if not server_process.stop():
+            return {"success": False, "message": "Остановка не подтверждена. Проверьте консоль владельца процесса."}
+        add_console_line("Server stopped")
         return {"success": True}
 
     @app.post("/api/server/restart")
+    @synchronized
     def api_server_restart(token: str = Depends(get_token)):
-        server_process.restart(current_srv_name[0], ram_gb=current_srv_ram[0])
-        add_console_line("Restarting server...")
-        return {"success": True}
+        if not server_process.stop():
+            return {"success": False, "message": "Не удалось остановить сервер"}
+        return api_server_start(StartReq(server_name=active_world(), ram_gb=current_srv_ram[0]), token)
+
+    def submit(command):
+        if not server_process.send_command(command):
+            raise HTTPException(409, "Команда не отправлена. Проверьте процесс и доступность консоли.")
 
     @app.post("/api/server/command")
     def api_server_command(req: CommandReq, token: str = Depends(get_token)):
         cmd = req.command.strip()
         if not cmd:
             return {"success": False, "message": "Empty command"}
-        server_process.send_command(cmd)
+        submit(cmd)
         add_console_line(f"> {cmd}")
         return {"success": True}
 
@@ -513,26 +537,26 @@ def create_app(
     def api_quick_action(req: QuickActionReq, token: str = Depends(get_token)):
         act = req.action.lower()
         if act == "save":
-            server_process.send_command("save")
+            submit("save")
             add_console_line("> [Admin Action]: save")
             return {"success": True, "message": "Save command sent"}
         elif act == "rain":
             cmd = "stoprain" if getattr(server_process, "_rain", False) else "startrain"
+            submit(cmd)
             server_process._rain = not getattr(server_process, "_rain", False)
-            server_process.send_command(cmd)
             add_console_line(f"> [Admin Action]: {cmd}")
             return {"success": True, "message": f"Rain command: {cmd}"}
         elif act == "chopper":
-            server_process.send_command("chopper")
+            submit("chopper")
             add_console_line("> [Admin Action]: chopper (Helicopter event triggered)")
-            return {"success": True, "message": "Helicopter triggered"}
+            return {"success": True, "message": "Helicopter command sent"}
         elif act == "broadcast":
             msg = req.extra.strip().replace('"', "'")
-            server_process.send_command(f'servermsg "{msg}"')
+            submit(f'servermsg "{msg}"')
             add_console_line(f'> [Admin Announcement]: servermsg "{msg}"')
             return {"success": True, "message": f"Broadcast sent: {msg}"}
         elif act == "gunshot":
-            server_process.send_command("gunshot")
+            submit("gunshot")
             add_console_line("> [Admin Action]: gunshot (Ambient gunshot event)")
             return {"success": True, "message": "Gunshot event triggered"}
         return {"success": False, "message": "Unknown action"}
@@ -561,7 +585,7 @@ def create_app(
             return {"success": False, "message": "Игрок уже вышел"}
         if act == "refresh":
             if server_process.is_running():
-                server_process.send_command("players")
+                submit("players")
             return {"success": True, "players": player_manager.get_online_players()}
         elif act == "kick":
             cmd = player_manager.cmd_kick(req.player, req.reason or "Kicked by Administrator")
@@ -600,23 +624,44 @@ def create_app(
 
     # ── Settings & Sandbox ──────────────────────────────────────────
 
+    def check_revision(path, expected):
+        if not expected or expected != revision(path):
+            raise HTTPException(409, "Изменился мир или файл. Скопируйте правки и обновите раздел перед сохранением.")
+
     @app.get("/api/settings")
-    def api_get_settings(token: str = Depends(get_token)):
-        return config_manager.load_server_ini()
+    @synchronized
+    def api_get_settings(response: Response, token: str = Depends(get_token)):
+        config_manager.invalidate()
+        data = config_manager.load_server_ini()
+        response.headers["ETag"] = revision(config_manager.get_ini_path())
+        response.headers["X-PZ-World"] = quote(active_world(), safe="")
+        response.headers["Cache-Control"] = "no-store"
+        return data
 
     @app.post("/api/settings")
-    def api_save_settings(data: Dict[str, Any], token: str = Depends(get_token)):
+    @synchronized
+    def api_save_settings(data: Dict[str, Any], response: Response, if_match: Optional[str] = Header(None),
+                         token: str = Depends(get_token)):
+        check_revision(config_manager.get_ini_path(), if_match)
+        config_manager.invalidate()
         try:
             current = config_manager.load_server_ini()
             current.update(data)
             config_manager.save_server_ini(current)
+            response.headers["ETag"] = revision(config_manager.get_ini_path())
             return {"success": True}
         except Exception as e:
             return {"success": False, "message": str(e)}
 
     @app.get("/api/sandbox")
-    def api_get_sandbox(token: str = Depends(get_token)):
-        return config_manager.load_sandbox_vars()
+    @synchronized
+    def api_get_sandbox(response: Response, token: str = Depends(get_token)):
+        config_manager.invalidate()
+        data = config_manager.load_sandbox_vars()
+        response.headers["ETag"] = revision(config_manager.get_sandbox_path())
+        response.headers["X-PZ-World"] = quote(active_world(), safe="")
+        response.headers["Cache-Control"] = "no-store"
+        return data
 
     @app.get("/api/sandbox/full")
     def api_get_sandbox_full(token: str = Depends(get_token)):
@@ -632,7 +677,11 @@ def create_app(
             return {"vars": config_manager.load_sandbox_vars(), "meta": {}, "error": str(e)}
 
     @app.post("/api/sandbox")
-    def api_save_sandbox(data: Dict[str, Any], token: str = Depends(get_token)):
+    @synchronized
+    def api_save_sandbox(data: Dict[str, Any], response: Response, if_match: Optional[str] = Header(None),
+                         token: str = Depends(get_token)):
+        check_revision(config_manager.get_sandbox_path(), if_match)
+        config_manager.invalidate()
         try:
             current = config_manager.load_sandbox_vars()
             def deep_merge(target, src):
@@ -643,6 +692,7 @@ def create_app(
                         target[k] = v
             deep_merge(current, data)
             config_manager.save_sandbox_vars(current)
+            response.headers["ETag"] = revision(config_manager.get_sandbox_path())
             return {"success": True}
         except Exception as e:
             return {"success": False, "message": str(e)}
@@ -857,6 +907,7 @@ def create_app(
         return {"success": True, "report": report}
 
     @app.post("/api/mods/save")
+    @synchronized
     def api_save_mods(token: str = Depends(get_token)):
         try:
             mod_manager.save_to_config()
@@ -882,6 +933,7 @@ def create_app(
         }
 
     @app.post("/api/install/start")
+    @synchronized
     def api_install_start(req: InstallReq, token: str = Depends(get_token)):
         if server_process.is_running():
             return {"success": False, "message": "Сначала остановите игровой сервер"}
@@ -928,16 +980,17 @@ def create_app(
 
     @app.get("/api/backups")
     def api_get_backups(token: str = Depends(get_token)):
-        bm = BackupManager(paths, current_srv_name[0])
+        bm = BackupManager(paths, active_world())
         return bm.list_backups()
 
     class BackupCreateReq(BaseModel):
         tag: Optional[str] = "manual"
 
     @app.post("/api/backups/create")
+    @synchronized
     def api_create_backup(req: Optional[BackupCreateReq] = None, token: str = Depends(get_token)):
         try:
-            bm = BackupManager(paths, current_srv_name[0])
+            bm = BackupManager(paths, active_world())
             tag = req.tag if (req and req.tag) else "manual"
             b_path = bm.create_backup(tag=tag)
             return {"success": True, "file": Path(b_path).name}
@@ -948,14 +1001,16 @@ def create_app(
         filename: str
 
     @app.post("/api/backups/restore")
+    @synchronized
     def api_restore_backup(req: BackupRestoreReq, token: str = Depends(get_token)):
         try:
-            bm = BackupManager(paths, current_srv_name[0])
+            bm = BackupManager(paths, active_world())
             b_file = bm.backup_dir / req.filename
             if not b_file.exists():
                 return {"success": False, "message": "Файл резервной копии не найден"}
-            if server_process.is_running():
+            if server_process.is_running() or server_process.find_running_server_pids():
                 return {"success": False, "message": "Сначала остановите сервер"}
+            config_manager.invalidate()
             if b_file.name != req.filename or b_file.suffix != ".zip" or not bm.restore_backup(b_file):
                 return {"success": False, "message": "Не удалось восстановить архив"}
             return {"success": True}
@@ -963,9 +1018,10 @@ def create_app(
             return {"success": False, "message": str(e)}
 
     @app.delete("/api/backups/{filename}")
+    @synchronized
     def api_delete_backup(filename: str, token: str = Depends(get_token)):
         try:
-            bm = BackupManager(paths, current_srv_name[0])
+            bm = BackupManager(paths, active_world())
             b_file = bm.backup_dir / filename
             if not b_file.exists():
                 return {"success": False, "message": "Файл не найден"}
@@ -1034,13 +1090,15 @@ def create_app(
         if not username or x is None or y is None:
             return {"ok": False, "error": "Не указано имя игрока или координаты"}
         cmd = f'teleportto "{username}" {int(x)},{int(y)},{int(z)}'
-        server_process.send_command(cmd)
+        if not server_process.send_command(cmd):
+            return {"ok": False, "error": "Команда не отправлена"}
         add_console_line(f"> {cmd}")
         return {"ok": True, "message": f"Команда телепортации отправлена: {cmd}"}
 
     @app.post("/api/map/save")
     def api_map_save(token: str = Depends(get_token)):
-        server_process.send_command("save")
+        if not server_process.send_command("save"):
+            return {"ok": False, "error": "Команда не отправлена"}
         add_console_line("> save")
         return {"ok": True, "message": "Сервер сохраняет мир..."}
 
@@ -1069,9 +1127,10 @@ def create_app(
                 if m_type == "command":
                     cmd = msg.get("text", "").strip()
                     if cmd:
-                        server_process.send_command(cmd)
-                        add_console_line(f"> {cmd}")
-                        await ws_manager.broadcast({"type": "console", "line": f"> {cmd}"})
+                        if server_process.send_command(cmd):
+                            add_console_line(f"> {cmd}")
+                        else:
+                            await websocket.send_json({"type": "console", "line": "Команда не отправлена"})
         except WebSocketDisconnect:
             ws_manager.disconnect(websocket)
         except Exception:

@@ -829,11 +829,12 @@ function logout() {
   fetch('/api/logout', { method: 'POST', headers: getHeaders() }).catch(() => {});
   localStorage.removeItem('pz_token');
   currentToken = '';
+  dirty.clear();
   if (ws) {
     ws.close();
     ws = null;
   }
-  showLogin();
+  location.reload();
 }
 
 // ── Tab Navigation ────────────────────────────────────────────────
@@ -989,24 +990,15 @@ function clearConsole() {
   if (out) out.innerHTML = '';
 }
 
-function sendConsoleCommand() {
-  const inp = document.getElementById('console-cmd');
-  if (!inp) return;
-  const cmd = inp.value.trim();
-  if (!cmd) return;
-
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: 'command', text: cmd }));
-  } else {
-    fetch('/api/server/command', {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ command: cmd })
-    });
-  }
-  inp.value = '';
+async function sendConsoleCommand() {
+  const input = byId('console-cmd');
+  const command = input.value.trim();
+  if (!command) return;
+  try {
+    await api('/api/server/command','POST',{command});
+    if (input.value.trim() === command) input.value = '';
+  } catch (error) { showToast(error.message); }
 }
-
 
 function showToast(msg) {
   const toast = document.getElementById('toast');
@@ -1032,7 +1024,13 @@ function copyConnectAddress() {
 }
 
 async function savePrefsOnChange() {
-  const name = document.getElementById('srv-name')?.value.trim() || 'servertest';
+  const name = byId('srv-name').value.trim() || 'servertest';
+  const previous = byId('world-name').textContent;
+  if (dirty.size && previous !== name) {
+    byId('srv-name').value = previous;
+    showToast('Сохраните или отмените изменения перед сменой мира');
+    return;
+  }
   const ram = parseInt(document.getElementById('srv-ram')?.value) || 6;
   const autoBkp = document.getElementById('chk-auto-backup')?.checked ?? true;
   byId('chk-auto-backup').dataset.modified = '1';
@@ -1042,7 +1040,7 @@ async function savePrefsOnChange() {
   localStorage.setItem('pz_srv_ram', ram);
 
   try {
-    await fetch('/api/preferences', {
+    const response = await fetch('/api/preferences', {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({
@@ -1052,8 +1050,13 @@ async function savePrefsOnChange() {
         watchdog_enabled: watchdog
       })
     });
+    if (!response.ok) throw Error((await response.json()).detail);
+    byId('world-name').textContent = name;
+    delete byId('srv-name').dataset.userChanged;
   } catch (e) {
-    console.error('Failed to save preferences:', e);
+    byId('srv-name').value = previous;
+    delete byId('srv-name').dataset.userChanged;
+    showToast(e.message);
   }
 }
 
@@ -1088,6 +1091,10 @@ async function fetchStatus() {
     byId('world-name').textContent = byId('srv-name').value || 'servertest';
     if (!byId('chk-auto-backup').dataset.modified) byId('chk-auto-backup').checked = data.auto_backup !== false;
     updateStatusCard(data.running);
+    if (data.monitor_only) {
+      byId('status-sub').textContent = currentLang === 'ru' ? 'Внешний процесс · только наблюдение' : 'External process · monitoring only';
+      byId('btn-stop').disabled = byId('btn-restart').disabled = true;
+    }
     if (data.metrics) updateMetricsUI(data.metrics);
     const setup = byId('first-setup');
     setup.hidden = data.installed || data.running;
@@ -1229,36 +1236,24 @@ async function stopServer() {
 async function restartServer() {
   if (!confirm('Перезапустить сервер Project Zomboid?')) return;
   try {
-    await fetch('/api/server/restart', { method: 'POST', headers: getHeaders() });
+    await api('/api/server/restart','POST');
     setTimeout(pollStatus, 1500);
   } catch (e) {
-    alert('Ошибка перезапуска');
+    alert(e.message);
   }
 }
 
-async function sendQuickAction(action) {
+async function sendQuickAction(action, extra='') {
   try {
-    const res = await fetch('/api/server/quick-action', {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ action: action })
-    });
-    const d = await res.json();
-    if (d.message) appendConsoleLine('> ' + d.message);
-  } catch (e) {}
+    await api('/api/server/quick-action','POST',{action,extra});
+    showToast(currentLang === 'ru' ? 'Команда отправлена' : 'Command sent');
+  } catch (error) { showToast(error.message); }
 }
 
 function promptBroadcast() {
-  const msg = prompt('Введите текст объявления всем игрокам:');
-  if (msg && msg.trim()) {
-    fetch('/api/server/quick-action', {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ action: 'broadcast', extra: msg.trim() })
-    });
-  }
+  const message = prompt('Введите текст объявления всем игрокам:');
+  if (message?.trim()) sendQuickAction('broadcast',message.trim());
 }
-
 
 // ── Live Players Management ───────────────────────────────────────
 async function fetchPlayers() {
@@ -1689,6 +1684,9 @@ async function loadSettings() {
     const res = await fetch('/api/settings', { headers: getHeaders() });
     if (!res.ok) return;
     const c = await res.json();
+    if (dirty.has('settings')) return;
+    revisions.settings = res.headers.get('ETag');
+    byId('ini-world').textContent = decodeURIComponent(res.headers.get('X-PZ-World')) + '.ini';
 
     for (const [key, val] of Object.entries(c)) {
       const el = document.getElementById('ini-' + key);
@@ -1716,17 +1714,8 @@ async function saveSettings() {
     }
   });
 
-  const res = await fetch('/api/settings', {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify(data)
-  });
-  const resData = await res.json();
-  if (resData.success) {
-    markDirty('settings', false);
+  if (await writeSection('settings', data)) {
     showToast('💾 Настройки сервера успешно сохранены!');
-  } else {
-    alert('Ошибка сохранения: ' + resData.message);
   }
 }
 
@@ -1772,6 +1761,8 @@ async function loadSandbox() {
       return;
     }
     const sb = await res.json();
+    if (dirty.has('sandbox')) return;
+    revisions.sandbox = res.headers.get('ETag');
     cachedSandboxData = sb || {};
 
     const setVal = (id, v) => {
@@ -2159,14 +2150,9 @@ async function saveSandbox() {
       sb[tbl][k] = inp.value;
     }
   });
-  const res = await fetch('/api/sandbox', {method:'POST', headers:getHeaders(), body:JSON.stringify(sb)});
-  const resData = await res.json();
-  if (resData.success) {
-    markDirty('sandbox', false);
+  if (await writeSection('sandbox', sb)) {
     cachedSandboxData = sb;
     showToast('💾 Параметры Sandbox успешно сохранены!');
-  } else {
-    alert('Ошибка сохранения Sandbox: ' + resData.message);
   }
 }
 
@@ -2349,7 +2335,34 @@ async function restoreBackup(filename) {
 // Shared UI state for the dashboard and its secondary panels.
 const byId = id => document.getElementById(id);
 const dirty = new Set();
+const revisions = {};
+const edits = {settings:0, sandbox:0};
+async function writeSection(section, payload) {
+  const version = revisions[section];
+  const before = edits[section];
+  try {
+    if (!version) throw Error('Сначала загрузите настройки');
+    const response = await fetch('/api/'+section, {
+      method:'POST', headers:{...getHeaders(),'If-Match':version}, body:JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw Error(data.detail || data.message || 'Ошибка записи');
+    revisions[section] = response.headers.get('ETag');
+    if (before === edits[section]) markDirty(section,false);
+    return true;
+  } catch (error) {
+    showToast(error.message);
+    return false;
+  }
+}
+function discardSection(section) {
+  if (dirty.has(section) && !confirm('Отменить несохранённые изменения и перечитать файл?')) return;
+  markDirty(section,false);
+  delete revisions[section];
+  if (section === 'settings') loadSettings(); else loadSandbox();
+}
 function markDirty(section,changed) {
+  edits[section]++;
   if (changed) dirty.add(section); else dirty.delete(section);
   document.querySelectorAll('.tab-btn').forEach(button => {
     if (button.getAttribute('onclick').includes(section)) button.classList.toggle('dirty',changed);
@@ -2395,8 +2408,8 @@ function escapeHtml(value) {
 }
 async function api(url,method='GET',payload) {
   const res = await fetch(url,{method,headers:getHeaders(),body:JSON.stringify(payload)});
-  if (!res.ok) throw Error('HTTP ' + res.status);
   const data = await res.json();
+  if (!res.ok) throw Error(data.detail || 'HTTP '+res.status);
   if (data.success === false) throw Error(data.message || 'Ошибка операции');
   return data;
 }
